@@ -1,0 +1,100 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:MBCCtools.Recorder"
+        x:Class="MBCCtools.Recorder.MainWindow" Title="MBCCtools 录制台 · 1.1" Width="1460" Height="860" MinWidth="950" MinHeight="560"
+        Background="#F5F6FB" Foreground="#222039" WindowStartupLocation="CenterScreen">
+ <Grid Margin="22" RowDefinitions="Auto,*">
+  <StackPanel Spacing="9" Margin="0,0,0,14">
+   <TextBlock Text="MBCCtools 录制台" FontSize="30" FontWeight="Bold"/>
+   <TextBlock Text="独立 Windows 版 · MaaFramework 发现设备、截图与点击 · 在右侧游戏画面操作，无需校准" Classes="hint"/>
+   <WrapPanel Name="HeaderToolbar" Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+    <Button Name="DiscoverButton" Content="查找模拟器"/>
+    <ComboBox Name="Devices" Width="205" PlaceholderText="选择模拟器" />
+    <Button Name="PreviewButton" Content="仅预览"/>
+    <Button Name="RecordButton" Classes="primary" Content="开始录制"/>
+    <Button Name="OpenButton" Content="打开录制工程"/>
+    <Button Name="SaveButton" Content="保存录制工程"/>
+    <Button Name="ExportButton" Content="导出资源 ZIP"/>
+    <Button Name="ExistingButton" Content="在项目找步骤"/>
+    <Button Name="HelpButton" Content="使用说明"/>
+   </WrapPanel>
+   <Border Background="#ECE8FA" CornerRadius="8" Padding="10,7">
+    <StackPanel Spacing="3">
+     <TextBlock Name="ModeLabel" Foreground="#44318F" FontWeight="SemiBold" Text="编辑 · 不发送点击"/>
+     <TextBlock Name="Status" Classes="hint" Text="请打开 MuMu；工具通过 MaaFramework 查找，不要求把 ADB 加入 PATH。"/>
+    </StackPanel>
+   </Border>
+  </StackPanel>
+  <Grid Grid.Row="1" ColumnDefinitions="218,8,300,8,*">
+   <Border Classes="card">
+    <Grid RowDefinitions="Auto,*,Auto">
+     <StackPanel Spacing="4" Margin="0,0,0,10">
+      <TextBlock Text="录制步骤" Classes="h2"/>
+      <TextBlock Name="StepCountLabel" Text="0 步 · 停止录制后可以编辑" Classes="hint"/>
+     </StackPanel>
+     <ListBox Name="Steps" Grid.Row="1" SelectionMode="Single">
+      <ListBox.ItemTemplate>
+       <DataTemplate>
+        <StackPanel Spacing="3" Margin="0,4">
+         <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+         <TextBlock Text="{Binding Summary}" Classes="hint" FontSize="12"/>
+        </StackPanel>
+       </DataTemplate>
+      </ListBox.ItemTemplate>
+     </ListBox>
+     <WrapPanel Grid.Row="2" ItemSpacing="5" LineSpacing="5" Margin="0,12,0,0">
+      <Button Name="AddButton" Content="＋ 添加"/><Button Name="UpButton" Content="上移"/><Button Name="DeleteButton" Content="删除"/>
+     </WrapPanel>
+    </Grid>
+   </Border>
+   <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Width="8" Background="Transparent"/>
+   <Border Classes="card" Grid.Column="2">
+    <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Spacing="8">
+     <TextBlock Text="当前步骤" Classes="h2"/>
+     <StackPanel Name="Editor" Spacing="7">
+      <TextBlock Text="步骤名称"/><TextBox Name="TitleBox" MaxLength="100"/>
+      <TextBlock Text="识别方式"/><ComboBox Name="Kind" HorizontalAlignment="Stretch"/>
+      <StackPanel Name="TextOptions" Spacing="5"><TextBlock Text="匹配文字"/><TextBox Name="Expected" MaxLength="300"/></StackPanel>
+      <StackPanel Name="TemplateOptions" Spacing="5"><TextBlock Text="模板图片"/><Button Name="ImportTemplateButton" Content="导入已有模板"/></StackPanel>
+      <TextBlock Text="点击位置"/><ComboBox Name="ClickAt" HorizontalAlignment="Stretch"/>
+      <TextBlock Text="成功后"/><ComboBox Name="Success" HorizontalAlignment="Stretch"/>
+      <TextBlock Text="超时或动作失败后"/><ComboBox Name="ErrorRoute" HorizontalAlignment="Stretch"/>
+      <TextBlock Text="等到超时仍没找到，或动作执行失败，会检查失败路线。" Classes="hint" FontSize="12"/>
+     </StackPanel>
+     <Expander Header="高级：入口、等待和设备选项" Name="Advanced">
+      <StackPanel Spacing="7">
+       <TextBlock Text="入口 ID"/><TextBox Name="Entry" MaxLength="64"/>
+       <Button Name="StartHere" Content="把当前步骤设为入口"/>
+       <TextBlock Text="导出坐标基准"/><ComboBox Name="Scale" HorizontalAlignment="Stretch"/>
+       <NumericUpDown Name="Pixels" Minimum="1" Maximum="8192" Value="720" Increment="10"/>
+       <TextBlock Text="识别等待（毫秒）"/><NumericUpDown Name="Wait" Minimum="1" Maximum="120000" Value="5000" Increment="500"/>
+       <TextBlock Text="动作后等待（毫秒）"/><NumericUpDown Name="Delay" Minimum="0" Maximum="120000" Value="500" Increment="100"/>
+       <TextBlock Text="图片匹配阈值"/><NumericUpDown Name="Threshold" Minimum="0" Maximum="1" Value="0.8" Increment="0.05" FormatString="0.00"/>
+       <Button Name="OcrDirectory" Content="选择 MBCCtools OCR 模型目录"/>
+       <Button Name="FallbackAdb" Content="用已有 ADB 查找（备选）"/>
+      </StackPanel>
+     </Expander>
+    </StackPanel></ScrollViewer>
+   </Border>
+   <GridSplitter Grid.Column="3" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Width="8" Background="Transparent"/>
+   <Border Classes="card" Grid.Column="4">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+     <StackPanel Spacing="4" Margin="0,0,0,10">
+      <TextBlock Text="游戏画面 / 步骤截图" Classes="h2"/>
+      <TextBlock Name="FrameModeLabel" Text="编辑时只改标记，不操作模拟器。" Classes="hint"/>
+     </StackPanel>
+     <WrapPanel Grid.Row="1" ItemSpacing="6" LineSpacing="5" Margin="0,0,0,10">
+      <Button Name="PointMode" Content="改点击点"/><Button Name="RoiMode" Content="画识别范围"/><Button Name="CropMode" Content="裁模板图"/>
+      <Button Name="ReplaceFrame" Content="换成设备截图"/><Button Name="ImportFrame" Content="导入截图"/><Button Name="ClearMarks" Content="清除识别框"/><Button Name="TryRecognition" Content="试识别" Classes="primary"/>
+     </WrapPanel>
+     <Border Grid.Row="2" Background="#272432" CornerRadius="9" ClipToBounds="True" MinHeight="160">
+      <Grid>
+       <local:RecordingSurface Name="Surface"/>
+       <TextBlock Name="EmptyState" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" Text="还没有画面。先查找模拟器，或导入截图。"
+                  IsHitTestVisible="False" TextWrapping="Wrap" Margin="16"/>
+      </Grid>
+     </Border>
+     <TextBlock Grid.Row="3" Name="Result" Text="蓝框是识别范围，黄框是模板，绿点是点击位置。" Classes="hint" Margin="0,10,0,0"/>
+    </Grid>
+   </Border>
+  </Grid>
+ </Grid>
+</Window>
