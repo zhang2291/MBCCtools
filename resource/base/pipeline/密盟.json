@@ -62,7 +62,7 @@
         "post_wait_freezes": 1200,
         "next": [
             "秘盟签到奖励确认",
-            "捐赠入口"
+            "秘盟主界面操作"
         ]
     },
     "捐赠": {
@@ -168,6 +168,18 @@
         "next": [
             "秘盟进入奖励确认",
             "密盟签到",
+            "[JumpBack]灰烬之潮一键提交",
+            "捐赠入口",
+            "捐赠"
+        ],
+        "on_error": [
+            "主菜单"
+        ]
+    },
+    "秘盟主界面操作": {
+        "timeout": 4000,
+        "next": [
+            "[JumpBack]灰烬之潮一键提交",
             "捐赠入口",
             "捐赠"
         ],
@@ -195,14 +207,14 @@
         },
         "post_wait_freezes": 300,
         "next": [
-            "捐赠入口"
+            "秘盟主界面操作"
         ]
     },
     "秘盟签到检查": {
         "timeout": 3000,
         "next": [
             "密盟签到",
-            "捐赠入口"
+            "秘盟主界面操作"
         ],
         "on_error": [
             "主菜单"
@@ -229,6 +241,173 @@
         "post_wait_freezes": 300,
         "next": [
             "秘盟签到检查"
+        ]
+    },
+    "灰烬之潮流程开始": {
+        "timeout": 4500,
+        "next": [
+            "[JumpBack]灰烬之潮进入奖励确认",
+            "[JumpBack]灰烬之潮密盟签到",
+            "[JumpBack]灰烬之潮一键提交",
+            "灰烬之潮已提交完成"
+        ],
+        "on_error": [
+            "主菜单"
+        ]
+    },
+    "灰烬之潮进入奖励确认": {
+        "max_hit": 3,
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": "获取物资.png"
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1208,
+                    366,
+                    1,
+                    1
+                ]
+            }
+        },
+        "post_wait_freezes": 400
+    },
+    "灰烬之潮密盟签到": {
+        "max_hit": 2,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    544,
+                    226,
+                    486,
+                    123
+                ],
+                "expected": [
+                    "今日已签到",
+                    "已签到"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1208,
+                    366,
+                    1,
+                    1
+                ]
+            }
+        },
+        "post_wait_freezes": 800
+    },
+    "灰烬之潮一键提交": {
+        "max_hit": 1,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    840,
+                    455,
+                    240,
+                    95
+                ],
+                "expected": [
+                    "一键提交",
+                    "键提交"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 800,
+        "focus": {
+            "Node.Action.Succeeded": "灰烬之潮一键提交"
+        },
+        "next": [
+            "灰烬之潮确认提交"
+        ],
+        "on_error": []
+    },
+    "灰烬之潮确认提交": {
+        "timeout": 5000,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    635,
+                    450,
+                    290,
+                    95
+                ],
+                "expected": [
+                    "确定"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 1000,
+        "focus": {
+            "Node.Action.Succeeded": "确认提交灰烬之潮成绩"
+        },
+        "next": [
+            "灰烬之潮奖励确认"
+        ],
+        "on_error": []
+    },
+    "灰烬之潮奖励确认": {
+        "timeout": 5000,
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": "获取物资.png"
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1208,
+                    366,
+                    1,
+                    1
+                ]
+            }
+        },
+        "post_wait_freezes": 500,
+        "focus": {
+            "Node.Action.Succeeded": "关闭灰烬之潮提交奖励"
+        }
+    },
+    "灰烬之潮已提交完成": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    1010,
+                    160,
+                    240,
+                    70
+                ],
+                "expected": [
+                    "0/3",
+                    "今日剩余次数\\s*0"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "next": [
+            "主菜单"
         ]
     }
 }

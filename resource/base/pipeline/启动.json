@@ -384,6 +384,7 @@
             }
         },
         "next": [
+            "游戏_基础资源下载提醒",
             "[JumpBack]安装包检查中",
             "登录",
             "[JumpBack]关闭公告",
@@ -415,6 +416,7 @@
             }
         },
         "next": [
+            "游戏_基础资源下载提醒",
             "[JumpBack]登录",
             "[JumpBack]情绪检测完成",
             "[JumpBack]情绪检测",
@@ -607,6 +609,51 @@
         "post_delay": 800,
         "focus": {
             "Node.Action.Succeeded": "关闭四星皮肤弹窗"
+        }
+    },
+    "游戏_基础资源下载提醒": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [410, 645, 490, 65],
+                "expected": "^基础资源下载中.{0,4}[0-9]+(?:[.．][0-9]+)?\\s*兆\\s*[/／]\\s*[0-9]+(?:[.．][0-9]+)?\\s*兆"
+            }
+        },
+        "action": "DoNothing",
+        "max_hit": 1,
+        "focus": {
+            "Node.Action.Succeeded": {
+                "content": "无期迷途正在下载基础资源。MBCCtools 会等待下载完成，再继续进入游戏。",
+                "display": ["log", "notification"]
+            }
+        },
+        "next": ["首页", "登录", "[JumpBack]安装包检查中", "[JumpBack]关闭公告", "游戏_等待基础资源下载"],
+        "on_error": ["游戏_下载未确认完成"],
+        "timeout": 15000
+    },
+    "游戏_等待基础资源下载": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [410, 645, 490, 65],
+                "expected": "^基础资源下载中.{0,4}[0-9]+(?:[.．][0-9]+)?\\s*兆\\s*[/／]\\s*[0-9]+(?:[.．][0-9]+)?\\s*兆"
+            }
+        },
+        "action": "DoNothing",
+        "post_delay": 3000,
+        "max_hit": 200,
+        "next": ["首页", "登录", "[JumpBack]安装包检查中", "[JumpBack]关闭公告", "游戏_等待基础资源下载"],
+        "on_error": ["游戏_下载未确认完成"],
+        "timeout": 15000
+    },
+    "游戏_下载未确认完成": {
+        "recognition": "DirectHit",
+        "action": "StopTask",
+        "focus": {
+            "Node.Action.Starting": {
+                "content": "无期迷途下载后未能确认已进入游戏，本轮停止。请检查模拟器中的更新进度，处理完后重新启动任务。",
+                "display": ["log", "notification"]
+            }
         }
     },
     "安装包检查中": {

@@ -1,7 +1,9 @@
 import importlib.util
 import json
 import pathlib
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -18,11 +20,56 @@ def _blank_survey_bgr(h=720, w=1280):
 
 
 class SurveyTests(unittest.TestCase):
+    def _run_frames(self, frames, rating_rows=(), max_steps=8):
+        events = []
+        sequence = iter(frames)
+        controller = Mock()
+
+        def capture():
+            events.append(("capture",))
+            controller.cached_image, controller.items = next(sequence)
+            return SimpleNamespace(succeeded=True)
+
+        def click(x, y):
+            events.append(("click", x, y))
+            return SimpleNamespace(succeeded=True)
+
+        controller.post_screencap.return_value.wait.side_effect = capture
+        controller.post_click.side_effect = lambda x, y: SimpleNamespace(wait=lambda: click(x, y))
+        context = SimpleNamespace(tasker=SimpleNamespace(stopping=False, controller=controller))
+        argv = SimpleNamespace(custom_action_param={"max_steps": max_steps})
+        header = {"text": "Survey", "box": [570, 5, 100, 24], "score": .99}
+        with patch.object(survey, "_ocr_items", side_effect=lambda *_: [header, *controller.items]), \
+                patch.object(survey, "find_rating_rows", side_effect=list(rating_rows) or None, return_value=[]), \
+                patch.object(survey, "find_matrix_radio_rows", return_value=[]), \
+                patch.object(survey, "find_option_blocks", return_value=[]), \
+                patch.object(survey.time, "sleep"):
+            result = survey.SurveyAutoFill().run(context, argv)
+        return result, events
+
     def test_webview_header_detection(self):
         white_img = _blank_survey_bgr()
         self.assertTrue(survey.is_survey_webview(white_img))
         dark_img = np.zeros((720, 1280, 3), dtype=np.uint8)
         self.assertFalse(survey.is_survey_webview(dark_img))
+
+    def test_survey_body_uses_one_ocr_call_when_header_is_visible(self):
+        frame = _blank_survey_bgr()
+        header = {"text": "Survey", "box": [600, 8, 80, 20], "score": .98}
+        question = {"text": "满意度", "box": [200, 155, 100, 20], "score": .98}
+        with patch.object(survey, "_ocr_items", return_value=[header, question]) as recognize:
+            self.assertEqual([question], survey._survey_body(None, frame))
+        recognize.assert_called_once()
+
+    def test_survey_body_falls_back_to_header_roi_and_refuses_another_page(self):
+        frame = _blank_survey_bgr()
+        header = {"text": "Survey", "box": [600, 8, 80, 20], "score": .98}
+        other = {"text": "Survey", "box": [600, 155, 80, 20], "score": .98}
+        with patch.object(survey, "_ocr_items", side_effect=[[other], [header]]) as recognize:
+            self.assertEqual([other], survey._survey_body(None, frame))
+        self.assertEqual([512, 0, 256, 50], recognize.call_args.args[2])
+        with patch.object(survey, "_ocr_items", side_effect=[[other], []]):
+            self.assertIsNone(survey._survey_body(None, frame))
 
     def test_crimson_button_detection_ignores_paragraph_text(self):
         img = _blank_survey_bgr()
@@ -123,8 +170,41 @@ class SurveyTests(unittest.TestCase):
         argv = MagicMock()
         argv.custom_action_param = "{}"
         res = survey.SurveyAutoFill().run(ctx, argv)
-        self.assertTrue(res)
+        self.assertFalse(res)
         ctx.tasker.controller.post_click.assert_not_called()
+
+    def test_unknown_confirmation_is_left_open(self):
+        items = [
+            {"text": text, "box": box, "score": .99}
+            for text, box in [("关闭问卷", [220, 100, 100, 24]), ("取消", [480, 350, 50, 25]), ("确认", [600, 350, 50, 25])]
+        ]
+        result, events = self._run_frames([(_blank_survey_bgr(), items)])
+        self.assertFalse(result)
+        self.assertEqual([("capture",)], events)
+
+    def test_submit_uses_fresh_coordinates_and_waits_for_receipt(self):
+        def submit(x):
+            frame = _blank_survey_bgr()
+            frame[545:605, x - 25:x + 115] = (35, 10, 200)
+            return frame, [{"text": "提交问卷", "box": [x, 560, 90, 24], "score": .99}]
+
+        rating = {"answered": False, "cy": 200, "target_val": 4, "click": (300, 200)}
+        receipt = [{"text": "问卷已提交", "box": [400, 220, 125, 25], "score": .99}]
+        result, events = self._run_frames(
+            [submit(500), submit(750), (_blank_survey_bgr(), receipt)],
+            rating_rows=[[rating], []],
+        )
+        self.assertTrue(result)
+        self.assertEqual([("capture",), ("click", 300, 200), ("capture",), ("click", 795, 572), ("capture",)], events)
+
+    def test_submit_without_receipt_is_not_repeated_or_reported_successful(self):
+        frame = _blank_survey_bgr()
+        frame[545:605, 545:715] = (35, 10, 200)
+        button = {"text": "提交问卷", "box": [590, 560, 80, 24], "score": .99}
+        banner = {"text": "感谢您的参与，奖励将通过邮件发放", "box": [230, 180, 300, 24], "score": .99}
+        result, events = self._run_frames([(frame, [banner, button])] * 3, max_steps=3)
+        self.assertFalse(result)
+        self.assertEqual([("click", 630, 572)], [event for event in events if event[0] == "click"])
 
     def test_interface_registers_manual_survey_task(self):
         interface = json.loads((ROOT / "interface.json").read_text(encoding="utf-8"))

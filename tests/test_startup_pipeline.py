@@ -2,6 +2,7 @@
 import json
 import os
 import pathlib
+import re
 import unittest
 import numpy as np
 from PIL import Image
@@ -72,6 +73,31 @@ class StartupPipelineTest(unittest.TestCase):
         self.assertIn('[JumpBack]关闭四星皮肤弹窗', post['next'])
         self.assertIn('[JumpBack]一般弹窗', post['next'])
         self.assertIn('首页', post['next'])
+
+    def test_recorded_download_progress_waits_once_and_exits_without_clicking(self):
+        reminder = self.pipeline['游戏_基础资源下载提醒']
+        wait = self.pipeline['游戏_等待基础资源下载']
+        stop = self.pipeline['游戏_下载未确认完成']
+        recognizer = reminder['recognition']['param']
+        self.assertEqual(recognizer, wait['recognition']['param'])
+        pattern = re.compile(recognizer['expected'])
+        for text in (
+            '基础资源下载中4.86兆/755.87兆（可后台下载）',
+            '基础资源下载中…49.15兆／755.87 兆（可后台下载）',
+            '基础资源下载中146.90兆／755.87兆（可后台下载）',
+        ):
+            self.assertRegex(text, pattern)
+        for text in ('安装包检查中', '基本资料加载中', '活动公告：基础资源下载中', '基础资源下载中'):
+            self.assertNotRegex(text, pattern)
+        self.assertEqual(1, reminder['max_hit'])
+        self.assertIn('notification', reminder['focus']['Node.Action.Succeeded']['display'])
+        self.assertEqual('DoNothing', reminder['action'])
+        self.assertEqual('DoNothing', wait['action'])
+        self.assertIn('首页', wait['next'])
+        self.assertEqual(['游戏_下载未确认完成'], wait['on_error'])
+        self.assertEqual('StopTask', stop['action'])
+        for gate in ('登录前处理', '登录后处理'):
+            self.assertEqual('游戏_基础资源下载提醒', self.pipeline[gate]['next'][0])
 
 
 @unittest.skipUnless(SCRATCH_DIR.exists(), 'Offline scratch screenshots not present')

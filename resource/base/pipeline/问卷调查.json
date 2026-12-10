@@ -110,14 +110,14 @@
                 "custom_action": "SurveyAutoFill",
                 "custom_action_param": {
                     "default_rating": 4,
-                    "fill_text": "无",
                     "max_steps": 120
                 }
             }
         },
         "focus": {
             "Node.Action.Starting": "开始自动填写问卷（满意度默认选比较满意）",
-            "Node.Action.Succeeded": "问卷处理完成"
+            "Node.Action.Succeeded": "已确认问卷结果",
+            "Node.Action.Failed": "问卷未确认提交，请查看游戏页面或任务日志"
         },
         "next": [
             "问卷_确认主页",

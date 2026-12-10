@@ -32,9 +32,11 @@
             "[JumpBack]识别记忆风暴",
             "[JumpBack]识别派遣",
             "[JumpBack]识别秘盟捐赠",
+            "[JumpBack]识别灰烬之潮",
             "[JumpBack]识别浊暗之阱",
             "[JumpBack]识别友情点",
-            "[JumpBack]识别免费礼包"
+            "[JumpBack]识别免费礼包",
+            "[JumpBack]夜莺助手向下翻页"
         ],
         "on_error": [
             "收起助手后结束",
@@ -100,10 +102,10 @@
             "type": "OCR",
             "param": {
                 "roi": [
-                    957,
-                    232,
-                    305,
-                    67
+                    950,
+                    225,
+                    290,
+                    325
                 ],
                 "expected": [
                     "体力专属补给可领取"
@@ -111,14 +113,10 @@
             }
         },
         "action": {
-            "type": "Click",
+            "type": "Custom",
             "param": {
-                "target": [
-                    1177,
-                    245,
-                    39,
-                    25
-                ]
+                "custom_action": "NightingaleClickRow",
+                "custom_action_param": {}
             }
         },
         "post_delay": 700,
@@ -132,10 +130,10 @@
             "type": "OCR",
             "param": {
                 "roi": [
-                    957,
-                    232,
-                    305,
-                    67
+                    950,
+                    225,
+                    290,
+                    325
                 ],
                 "expected": [
                     "有免费礼包可购买"
@@ -143,14 +141,10 @@
             }
         },
         "action": {
-            "type": "Click",
+            "type": "Custom",
             "param": {
-                "target": [
-                    1177,
-                    245,
-                    39,
-                    25
-                ]
+                "custom_action": "NightingaleClickRow",
+                "custom_action_param": {}
             }
         },
         "post_delay": 1200,
@@ -164,10 +158,10 @@
             "type": "OCR",
             "param": {
                 "roi": [
-                    957,
-                    232,
-                    305,
-                    67
+                    950,
+                    225,
+                    290,
+                    325
                 ],
                 "expected": [
                     "有友情点可以领取"
@@ -175,14 +169,10 @@
             }
         },
         "action": {
-            "type": "Click",
+            "type": "Custom",
             "param": {
-                "target": [
-                    1177,
-                    245,
-                    39,
-                    25
-                ]
+                "custom_action": "NightingaleClickRow",
+                "custom_action_param": {}
             }
         },
         "post_delay": 1200,
@@ -196,10 +186,10 @@
             "type": "OCR",
             "param": {
                 "roi": [
-                    957,
-                    232,
-                    305,
-                    67
+                    950,
+                    225,
+                    290,
+                    325
                 ],
                 "expected": [
                     "收到新邮件"
@@ -207,14 +197,10 @@
             }
         },
         "action": {
-            "type": "Click",
+            "type": "Custom",
             "param": {
-                "target": [
-                    1177,
-                    245,
-                    39,
-                    25
-                ]
+                "custom_action": "NightingaleClickRow",
+                "custom_action_param": {}
             }
         },
         "post_delay": 1200,
@@ -228,10 +214,10 @@
             "type": "OCR",
             "param": {
                 "roi": [
-                    957,
-                    232,
-                    305,
-                    67
+                    950,
+                    225,
+                    290,
+                    325
                 ],
                 "expected": [
                     "有派遣任务可以进行"
@@ -239,14 +225,10 @@
             }
         },
         "action": {
-            "type": "Click",
+            "type": "Custom",
             "param": {
-                "target": [
-                    1177,
-                    245,
-                    39,
-                    25
-                ]
+                "custom_action": "NightingaleClickRow",
+                "custom_action_param": {}
             }
         },
         "post_delay": 1200,
@@ -260,10 +242,10 @@
             "type": "OCR",
             "param": {
                 "roi": [
-                    957,
-                    232,
-                    305,
-                    67
+                    950,
+                    225,
+                    290,
+                    325
                 ],
                 "expected": [
                     "有浊暗之阱事务需要处理"
@@ -271,14 +253,10 @@
             }
         },
         "action": {
-            "type": "Click",
+            "type": "Custom",
             "param": {
-                "target": [
-                    1177,
-                    245,
-                    39,
-                    25
-                ]
+                "custom_action": "NightingaleClickRow",
+                "custom_action_param": {}
             }
         },
         "post_delay": 1200,
@@ -292,10 +270,10 @@
             "type": "OCR",
             "param": {
                 "roi": [
-                    957,
-                    232,
-                    305,
-                    67
+                    950,
+                    225,
+                    290,
+                    325
                 ],
                 "expected": [
                     "前往处理监管事件"
@@ -303,14 +281,10 @@
             }
         },
         "action": {
-            "type": "Click",
+            "type": "Custom",
             "param": {
-                "target": [
-                    1177,
-                    245,
-                    39,
-                    25
-                ]
+                "custom_action": "NightingaleClickRow",
+                "custom_action_param": {}
             }
         },
         "post_delay": 1200,
@@ -324,10 +298,10 @@
             "type": "OCR",
             "param": {
                 "roi": [
-                    957,
-                    232,
-                    305,
-                    67
+                    950,
+                    225,
+                    290,
+                    325
                 ],
                 "expected": [
                     "监管系统有物资可收取"
@@ -335,14 +309,10 @@
             }
         },
         "action": {
-            "type": "Click",
+            "type": "Custom",
             "param": {
-                "target": [
-                    1177,
-                    245,
-                    39,
-                    25
-                ]
+                "custom_action": "NightingaleClickRow",
+                "custom_action_param": {}
             }
         },
         "post_delay": 700,
@@ -356,10 +326,10 @@
             "type": "OCR",
             "param": {
                 "roi": [
-                    957,
-                    232,
-                    305,
-                    67
+                    950,
+                    225,
+                    290,
+                    325
                 ],
                 "expected": [
                     "有秘盟捐赠次数可用"
@@ -367,19 +337,43 @@
             }
         },
         "action": {
-            "type": "Click",
+            "type": "Custom",
             "param": {
-                "target": [
-                    1177,
-                    245,
-                    39,
-                    25
-                ]
+                "custom_action": "NightingaleClickRow",
+                "custom_action_param": {}
             }
         },
         "post_delay": 1200,
         "next": [
             "秘盟流程开始"
+        ]
+    },
+    "识别灰烬之潮": {
+        "max_hit": 1,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    950,
+                    225,
+                    290,
+                    325
+                ],
+                "expected": [
+                    "可提交灰烬之潮成绩"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "NightingaleClickRow",
+                "custom_action_param": {}
+            }
+        },
+        "post_delay": 1500,
+        "next": [
+            "灰烬之潮流程开始"
         ]
     },
     "识别记忆风暴": {
@@ -388,10 +382,10 @@
             "type": "OCR",
             "param": {
                 "roi": [
-                    957,
-                    232,
-                    305,
-                    67
+                    950,
+                    225,
+                    290,
+                    325
                 ],
                 "expected": [
                     "有记忆风暴次数可用"
@@ -399,19 +393,53 @@
             }
         },
         "action": {
-            "type": "Click",
+            "type": "Custom",
             "param": {
-                "target": [
-                    1177,
-                    245,
-                    39,
-                    25
-                ]
+                "custom_action": "NightingaleClickRow",
+                "custom_action_param": {}
             }
         },
         "post_delay": 1200,
         "next": [
             "记忆风暴优先选择"
         ]
+    },
+    "夜莺助手向下翻页": {
+        "max_hit": 3,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    1095,
+                    645,
+                    165,
+                    65
+                ],
+                "expected": [
+                    "助手模式[\\(（]([5-9]|[1-9]\\d+)"
+                ]
+            }
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    1080,
+                    505,
+                    1,
+                    1
+                ],
+                "end": [
+                    [
+                        1080,
+                        265,
+                        1,
+                        1
+                    ]
+                ],
+                "duration": 450
+            }
+        },
+        "post_delay": 700
     }
 }

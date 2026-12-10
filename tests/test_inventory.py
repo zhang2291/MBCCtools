@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import numpy as np
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('inventory_agent', ROOT / 'agent/inventory.py')
@@ -106,27 +107,59 @@ class InventoryTests(unittest.TestCase):
         entries = catalog_entries(67)
         context = SimpleNamespace(run_recognition_direct=Mock(side_effect=or_response))
         image = np.zeros((720, 1280, 3), dtype=np.uint8)
+        image[249:394, 290:426] = [30, 60, 90]
         candidates = inventory._match_card(context, image, 'items', entries, [290, 249, 136, 145])
         self.assertEqual([], candidates)
         context.run_recognition_direct.assert_called_once()
         param = context.run_recognition_direct.call_args.args[1]
         self.assertEqual(67, len(param.any_of))
-        self.assertEqual([290, 249, 136, 145], param.any_of[0]['roi'])
+        self.assertEqual([0, 0, 136, 145], param.any_of[0]['roi'])
+        card_image = context.run_recognition_direct.call_args.args[2]
+        self.assertTrue(card_image.flags.c_contiguous)
+        np.testing.assert_array_equal(image[249:394, 290:426], card_image)
         self.assertEqual([.88], param.any_of[0]['threshold'])
         self.assertEqual(inventory.JRecognitionType.TemplateMatch, param.any_of[0]['recognition'])
         self.assertEqual('item-0', param.any_of[0]['sub_name'])
 
+    def test_color_prefilter_retains_edge_match_at_limit_and_similar_competitor(self):
+        entries = catalog_entries()
+        card = np.zeros((145, 136, 3), dtype=np.uint8)
+        card[-118:, -118:] = [120, 70, 220]  # BGR at the last valid match position
+        values = ([230, 80, 130], [219, 71, 120], [255, 255, 255])
+        templates = {}
+        for entry, rgb in zip(entries, values):
+            colors = np.broadcast_to(np.asarray(rgb, dtype=np.uint8), (16, 16, 3))
+            templates[entry['template']] = ((118, 118), colors, inventory._color_block_sums(colors)[0])
+        with patch.object(inventory, '_template_colors', side_effect=templates.__getitem__):
+            self.assertEqual(entries[:2], inventory._color_candidates(card, entries))
+            edge = SimpleNamespace(box=[18, 27, 118, 118])
+            self.assertTrue(inventory._color_matches(card, edge, entries[0]['template']))
+
+    def test_reused_resize_matches_independent_resize_at_every_card_position(self):
+        rgb = np.random.default_rng(123).integers(0, 256, (145, 136, 3), dtype=np.uint8)
+        card = Image.fromarray(rgb)
+        computed = inventory._resized_card_positions(card, 118)
+        direct = [
+            inventory._resize_colors(card.crop((x, y, x + 118, y + 118)))
+            for x in range(19)
+            for y in range(28)
+        ]
+        np.testing.assert_array_equal(computed, direct)
+
     def test_template_hit_short_circuits_then_checks_remaining_suffix(self):
         entries = catalog_entries(67)
-        match = SimpleNamespace(score=.94, box=[300, 260, 20, 20])
+        match = SimpleNamespace(score=.94, box=[10, 11, 20, 20])
         context = SimpleNamespace(run_recognition_direct=Mock(
             side_effect=lambda kind, param, image: or_response(kind, param, image, {'item-0': [match]})))
         image = np.zeros((720, 1280, 3), dtype=np.uint8)
-        with patch.object(inventory, '_color_matches', return_value=True):
+        with patch.object(inventory, '_color_matches', return_value=True) as color_matches:
             candidates = inventory._match_card(context, image, 'items', entries, [290, 249, 136, 145])
         self.assertEqual(2, context.run_recognition_direct.call_count)
         self.assertEqual('item-0', candidates[0][1]['id'])
         calls = context.run_recognition_direct.call_args_list
+        color_image, color_match, _ = color_matches.call_args.args
+        self.assertIs(color_image, calls[0].args[2])
+        self.assertIs(color_match, match)
         self.assertEqual(67, len(calls[0].args[1].any_of))
         self.assertEqual(66, len(calls[1].args[1].any_of))
         self.assertEqual('item-1', calls[1].args[1].any_of[0]['sub_name'])

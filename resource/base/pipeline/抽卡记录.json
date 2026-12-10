@@ -42,6 +42,23 @@
             "抽卡记录汇总"
         ],
         "next": [
+            "抽卡记录_核对档案"
+        ]
+    },
+    "抽卡记录_核对档案": {
+        "recognition": {
+            "type": "DirectHit"
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "GachaRecordVerifyArchive",
+                "custom_action_param": {
+                    "archive": "record/抽卡记录"
+                }
+            }
+        },
+        "next": [
             "抽卡记录_回首页",
             "抽卡记录_单页识别"
         ]

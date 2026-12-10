@@ -170,6 +170,7 @@ class GachaTests(unittest.TestCase):
             res1 = agent.GachaRecordPoolType().analyze(context, argv)
             self.assertIsNotNone(res1)
             self.assertEqual('返场限定', session.pool_type)
+            self.assertEqual('返场限定', session.confirmed_pool_heading)
 
             # 2. 未能精确识别类型，但存在门卫词（抽卡记录页），降级为未判而不阻断任务
             detail2 = MagicMock()
@@ -178,6 +179,7 @@ class GachaTests(unittest.TestCase):
             res2 = agent.GachaRecordPoolType().analyze(context, argv)
             self.assertIsNotNone(res2)
             self.assertIsNone(session.pool_type)
+            self.assertIsNone(session.confirmed_pool_heading)
 
             # 3. 不在记录页（非门卫词），返回 None
             detail3 = MagicMock()
@@ -185,6 +187,55 @@ class GachaTests(unittest.TestCase):
             context.run_recognition_direct.return_value = detail3
             res3 = agent.GachaRecordPoolType().analyze(context, argv)
             self.assertIsNone(res3)
+
+    def test_verify_archive_stops_known_mismatch_before_page_turn_or_export(self):
+        pipeline = json.loads((ROOT / "resource/base/pipeline/抽卡记录.json").read_text(encoding="utf-8"))
+        self.assertEqual(["抽卡记录_核对档案"], pipeline["抽卡记录_识别追踪类型"]["next"])
+        gate = pipeline["抽卡记录_核对档案"]
+        self.assertEqual("GachaRecordVerifyArchive", gate["action"]["param"]["custom_action"])
+        self.assertNotIn("on_error", gate)
+        self.assertIn("抽卡记录_单页识别", gate["next"])
+
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, MBCC_DATA_DIR=temp), patch.dict(agent._sessions, clear=True):
+            data = pathlib.Path(temp)
+            (data / "gacha-categories.json").write_text(
+                json.dumps([{"id": "custom-id", "name": "定向"}], ensure_ascii=False), encoding="utf-8",
+            )
+            archive = "record/gacha/custom-id"
+            session = agent._get_session(archive)
+            session.confirmed_pool_heading = "常驻"
+            archive_file = session.path / "定向.jsonl"
+            archive_file.write_bytes(b"existing data\n")
+            report = session.path.with_suffix(".md")
+            report.write_bytes(b"existing report\n")
+            argv = SimpleNamespace(custom_action_param={"archive": archive})
+            self.assertFalse(agent.GachaRecordVerifyArchive().run(None, argv))
+
+            self.assertEqual(b"existing data\n", archive_file.read_bytes())
+            self.assertEqual(b"existing report\n", report.read_bytes())
+            self.assertEqual([archive_file], list(session.path.glob("*.jsonl")))
+            self.assertNotIn(archive, agent._sessions)
+            progress = json.loads((session.path.parent / ".progress.json").read_text(encoding="utf-8"))
+            self.assertEqual(("done", "partial", 0), (progress["state"], progress["status"], progress["new"]))
+            self.assertIn("「定向」", progress["reason"])
+            self.assertIn("「常驻」", progress["reason"])
+
+    def test_verify_archive_allows_matching_alias_unclassified_and_custom_collection(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, MBCC_DATA_DIR=temp), patch.dict(agent._sessions, clear=True):
+            archive = "record/gacha/default-4"
+            session = agent._get_session(archive)
+            argv = SimpleNamespace(custom_action_param={"archive": archive})
+            for heading in ("返场限定", "常规", None):
+                with self.subTest(heading=heading):
+                    session.confirmed_pool_heading = heading
+                    self.assertTrue(agent.GachaRecordVerifyArchive().run(None, argv))
+
+            custom = "record/gacha/custom-label"
+            session = agent._get_session(custom)
+            session.confirmed_pool_heading = "常驻"
+            self.assertTrue(agent.GachaRecordVerifyArchive().run(
+                None, SimpleNamespace(custom_action_param={"archive": custom}),
+            ))
 
     def test_merged_timestamp_and_pool_split(self):
         def item(text, x, y, score=1):
@@ -231,7 +282,7 @@ class GachaTests(unittest.TestCase):
                 '\n'.join(json.dumps(r, ensure_ascii=False) for r in [h1, h2, h3, h4]) + '\n',
                 encoding='utf-8'
             )
-            counts, total, by_ts = agent._load_store(archive)
+            counts, total, by_ts, _ = agent._load_store(archive)
             self.assertEqual(4, total)
             self.assertEqual(1, len(by_ts))
             session = agent._RecordSession(archive, 'test', counts, by_ts)
@@ -281,7 +332,7 @@ class GachaTests(unittest.TestCase):
             session.file_for(None).write_text(
                 '\n'.join([
                     json.dumps(dict(index=1, key=agent._row_sig(k1), rarity='普', cells=k1), ensure_ascii=False),
-                    json.dumps(dict(index=2, key=agent._row_sig(k2), rarity='普', cells=k2), ensure_ascii=False),
+                    json.dumps(dict(index=9, key=agent._row_sig(k2), rarity='普', cells=k2), ensure_ascii=False),
                 ]) + '\n',
                 encoding='utf-8',
             )
@@ -311,6 +362,10 @@ class GachaTests(unittest.TestCase):
             saved = [json.loads(line) for line in session.file_for(None).read_text(encoding='utf-8').splitlines()]
             self.assertEqual(3, len(saved))
             self.assertEqual(agent._row_sig(new_row), saved[-1]['key'])
+            self.assertEqual(10, saved[-1]['index'])
+            self.assertNotIn('collection_id', saved[0])
+            self.assertEqual(session.collection_id, saved[-1]['collection_id'])
+            self.assertEqual(int(session.started * 1000), saved[-1]['collection_started_at_ms'])
 
     def test_off_page_gate_failure_never_writes_or_flips_page(self):
         fake_row = ('2026-11-25 17:10:00', '明轨将追', '假行')
@@ -367,7 +422,7 @@ class GachaTests(unittest.TestCase):
             archive = pathlib.Path(temp)
             h1 = {'cells': ['2026-11-18 14:00:10', '慈·爱·愈', '艾米潘'], 'rarity': '普'}
             (archive / '活动.jsonl').write_text(json.dumps(h1, ensure_ascii=False) + '\n', encoding='utf-8')
-            counts, total, by_ts = agent._load_store(archive)
+            counts, total, by_ts, _ = agent._load_store(archive)
             self.assertEqual(1, total)
             session = agent._RecordSession(archive, 'test', counts, by_ts)
             collector = agent.GachaRecordPage()

@@ -1,6 +1,7 @@
 {
     "密令": {
         "next": [
+            "密令首次购买页返回",
             "密令入口",
             "[JumpBack]危机管理2",
             "[JumpBack]危机管理",
@@ -37,7 +38,34 @@
             "Node.Action.Succeeded": "进入监察密令"
         },
         "next": [
+            "密令首次购买页返回",
             "切换到密令任务"
+        ]
+    },
+    "密令首次购买页返回": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [223, 605, 174, 89],
+                "template": "密令购买价格左下.png",
+                "threshold": 0.86
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [43, 42, 1, 1]
+            }
+        },
+        "post_wait_freezes": 500,
+        "max_hit": 1,
+        "timeout": 7000,
+        "focus": {
+            "Node.Action.Succeeded": "检测到首次打开的密令购买页，返回密令任务"
+        },
+        "next": [
+            "切换到密令任务",
+            "密令入口"
         ]
     },
     "切换到密令任务": {

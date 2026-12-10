@@ -4,8 +4,7 @@ Pure Python + NumPy (no OpenCV dependency) so it runs identically on Desktop
 Windows and Android MaaFwApp. Works across versions without hardcoding specific
 question text: handles consent/resume screens, single/multi-choice options,
 1..N satisfaction/matrix rating scales (defaulting to 4 = 比较满意), basic
-attention-check prompts, and '未回答' validation recovery (including required
-text boxes and multi-select minimums).
+attention-check prompts, and unambiguous multi-select validation recovery.
 """
 import json
 import re
@@ -18,22 +17,19 @@ from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 from maa.pipeline import JOCR, JRecognitionType
 
-COMPLETION_KEYWORDS = (
-    "感谢局长填写",
-    "邮件奖励将在",
-    "感谢您的参与",
-    "感谢参与",
+SUBMITTED_LABELS = (
     "提交成功",
-    "已完成本次",
+    "问卷提交成功",
     "问卷已提交",
-    "您已填写",
-    "您已完成",
+    "问卷已完成",
+    "问卷填写完成",
+    "您已填写本次问卷",
+    "您已完成本次问卷",
     "已完成作答",
     "已提交问卷",
-    "问卷已结束",
-    "奖励已发放",
-    "奖励将通过邮件",
 )
+THANK_YOU_KEYWORDS = ("感谢局长填写", "感谢您的参与", "感谢参与")
+REWARD_KEYWORDS = ("邮件奖励将在", "奖励已发放", "奖励将通过邮件")
 
 RESUME_PROMPT_KEYWORDS = ("继续上次作答", "继续作答", "已经回答了部分题目")
 CONFIRM_DIALOG_BUTTONS = ("确认", "确定")
@@ -42,7 +38,8 @@ START_KEYWORDS = ("开始作答", "开始填写")
 CONSENT_KEYWORDS = ("我已详细阅读并同意", "同意上述内容", "已阅读并同意")
 SUBMIT_KEYWORDS = ("确认提交", "提交问卷", "提交")
 NEXT_KEYWORDS = ("下一页", "下一题")
-ERROR_KEYWORDS = ("未回答", "请填写", "至少选择", "最少选择", "请至少", "此题为必答")
+ERROR_KEYWORDS = ("未回答", "请填写", "至少选择", "最少选择", "最少勾选", "请至少", "此题为必答")
+MINIMUM_SELECTION_KEYWORDS = ("至少选择", "最少选择", "最少勾选", "请至少")
 AVOID_OPTION_KEYWORDS = ("其他", "其它", "请注明", "请填写", "请说明", "手机号", "微信", "QQ", "邮箱")
 
 RATING_WORD_MAP = {
@@ -77,7 +74,7 @@ def _parse_param(argv):
     raw = getattr(argv, "custom_action_param", None)
     if isinstance(raw, str):
         try:
-            return json.loads(raw) if raw.strip() else {}
+            raw = json.loads(raw) if raw.strip() else {}
         except json.JSONDecodeError:
             return {}
     return raw if isinstance(raw, dict) else {}
@@ -162,13 +159,12 @@ def _ocr_items(context, image, roi=None, min_score=0.45):
 
 
 def find_crimson_button(items, image, keywords):
-    """Find a crimson-red button matching any keyword (exact or tight match)."""
-    for kw in keywords:
-        for it in items:
-            clean = re.sub(r"\s+", "", it["text"])
-            if (clean == kw or (len(kw) >= 3 and kw in clean)) and is_crimson_button(image, it["box"]):
-                return it
-    return None
+    """Only click an unambiguous button with an exact label."""
+    matches = [
+        item for item in items
+        if re.sub(r"\s+", "", item["text"]) in keywords and is_crimson_button(image, item["box"])
+    ]
+    return matches[0] if len(matches) == 1 else None
 
 
 def find_text_item(items, keywords):
@@ -644,217 +640,244 @@ def _frame_diff(img1, img2):
     return float(np.abs(img1.astype(np.float32) - img2.astype(np.float32)).mean())
 
 
+def _label(item):
+    return re.sub(r"\s+", "", item["text"]).strip("。！!")
+
+
+def _exact_text(items, labels):
+    matches = [item for item in items if _label(item) in labels]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _survey_body(context, image):
+    if not is_survey_webview(image):
+        return None
+    h, w = image.shape[:2]
+    header_roi = [int(w * .40), 0, int(w * .20), int(h * .07)]
+    items = _ocr_items(context, image, [0, 0, w, h])
+
+    def is_header(item):
+        x, y, width, height = item["box"]
+        center = x + width / 2
+        return (
+            _label(item).casefold() == "survey"
+            and header_roi[0] <= center < header_roi[0] + header_roi[2]
+            and 0 <= y + height / 2 < header_roi[3]
+        )
+
+    if sum(is_header(item) for item in items) != 1:
+        header_items = _ocr_items(context, image, header_roi)
+        if sum(is_header(item) for item in header_items) != 1:
+            return None
+    return [item for item in items if item["box"][1] >= int(h * .06)]
+
+
+def _validation_error(items, image):
+    rgb = _to_rgb(image)
+    for item in items:
+        text = re.sub(r"\s+", "", item["text"])
+        if not any(keyword in text for keyword in ERROR_KEYWORDS):
+            continue
+        x, y, width, height = item["box"]
+        patch = rgb[max(0, y):y + height, max(0, x):x + width].astype(np.int16)
+        if patch.size:
+            red = (patch[:, :, 0] > 130) & (patch[:, :, 0] - patch[:, :, 1] > 55)
+            if red.mean() >= 0.025:
+                return item
+    return None
+
+
+def _additional_option(error, blocks):
+    error_text = re.sub(r"\s+", "", error["text"])
+    if not any(keyword in error_text for keyword in MINIMUM_SELECTION_KEYWORDS):
+        return None
+    y = error["box"][1] + error["box"][3] // 2
+    related = [
+        block for block in blocks
+        if block["top_y"] <= y <= block["bottom_y"]
+        or error_text in re.sub(r"\s+", "", block["header"])
+    ]
+    if len(related) != 1 or not related[0]["selected"]:
+        return None
+    return next((
+        item for item in related[0]["options"]
+        if not item["selected"] and item["text"]
+        and not any(word in item["text"] for word in AVOID_OPTION_KEYWORDS)
+    ), None)
+
+
 @AgentServer.custom_action("SurveyAutoFill")
 class SurveyAutoFill(CustomAction):
-    """Automatically fill and submit the open Path to Nowhere H5 survey."""
+    """Fill recognized controls and report success only after a completion page."""
 
     def run(self, context, argv):
         param = _parse_param(argv)
         max_steps = int(param.get("max_steps", 120))
         default_rating = int(param.get("default_rating", 4))
-        fill_text = str(param.get("fill_text", "无"))
-        ctrl = context.tasker.controller
+        tasker = context.tasker
+        ctrl = tasker.controller
 
-        def is_stopping():
-            try:
-                return bool(getattr(context.tasker, "stopping", False))
-            except Exception:
-                return False
-
-        def screencap():
-            ctrl.post_screencap().wait()
-            return ctrl.cached_image
-
-        def tap(x, y, delay=0.35):
-            if is_stopping():
-                return False
-            ctrl.post_click(int(x), int(y)).wait()
-            if delay > 0 and not is_stopping():
-                time.sleep(delay)
-            return True
-
-        def swipe_down_page(h, w):
-            if is_stopping():
-                return False
-            ctrl.post_swipe(w // 2, int(h * 0.80), w // 2, int(h * 0.30), 450).wait()
-            if not is_stopping():
-                time.sleep(0.65)
-            return True
-
-        # Wait briefly for Survey WebView to finish loading
-        img = screencap()
-        for _ in range(6):
-            if is_stopping():
-                _log("收到停止指令，立即中止问卷填写")
+        def stopped():
+            if tasker.stopping:
+                _log("收到停止指令，已中止问卷填写")
                 return True
-            if is_survey_webview(img):
-                break
-            time.sleep(0.6)
-            img = screencap()
+            return False
 
-        if not is_survey_webview(img):
-            _log("未检测到 Survey 问卷页面，直接结束")
-            return True
+        def unfinished(reason):
+            _log(f"问卷未完成：{reason}")
+            return False
 
-        h, w = img.shape[:2]
-        close_btn = (int(w * 0.969), int(h * 0.035))
+        entered = False
+        missing_frames = 0
         stale_scrolls = 0
-        error_retries = 0
-        prev_img = None
+        submit_wait = 0
+        waiting_submission = False
+        confirmed_submission = False
+        validation_attempts = 0
+        unchanged_after_click = 0
+        scroll_frame = None
+        last_click = None
 
-        for step in range(1, max_steps + 1):
-            if is_stopping():
-                _log("收到停止指令，立即退出问卷填写")
-                return True
-
-            img = screencap()
-            if not is_survey_webview(img):
-                _log("问卷窗口已关闭，结束自动填写")
-                return True
-
-            items = _ocr_items(context, img)
-            all_text = " ".join(it["text"] for it in items)
-
-            # 1. Completion check
-            if any(kw in all_text for kw in COMPLETION_KEYWORDS):
-                _log(f"第 {step} 步检测到问卷完成页，关闭弹窗返回主页")
-                tap(close_btn[0], close_btn[1], delay=1.2)
-                return True
-
-            # 2. Resume / Confirm popup (e.g. "您之前已经回答了部分题目，是否继续上次作答？" + "取消 / 确认")
-            confirm_btn = find_text_item(items, CONFIRM_DIALOG_BUTTONS)
-            cancel_btn = find_text_item(items, CANCEL_DIALOG_BUTTONS)
-            is_resume_dialog = any(kw in all_text for kw in RESUME_PROMPT_KEYWORDS) and not any(
-                kw in all_text for kw in ("关闭问卷", "退出游戏", "可在主界面")
-            )
-            if confirm_btn and (cancel_btn or is_resume_dialog):
-                bx, by, bw, bh = confirm_btn["box"]
-                _log(f"第 {step} 步检测到确认弹窗，点击「{confirm_btn['text']}」")
-                tap(bx + bw // 2, by + bh // 2, delay=1.3)
-                stale_scrolls = 0
-                error_retries = 0
+        for _ in range(max_steps):
+            if stopped():
+                return False
+            captured = ctrl.post_screencap().wait()
+            if stopped():
+                return False
+            image = ctrl.cached_image if captured.succeeded else None
+            items = _survey_body(context, image)
+            if items is None:
+                missing_frames += 1
+                if missing_frames >= (3 if entered else 6):
+                    return unfinished("未能确认 Survey 页面，或问卷窗口已关闭")
+                time.sleep(.5)
                 continue
 
-            # 3. Landing consent + Start button
-            start_btn = find_crimson_button(items, img, START_KEYWORDS)
-            if start_btn:
+            entered = True
+            missing_frames = 0
+            h, w = image.shape[:2]
+            page_text = " ".join(item["text"] for item in items)
+            thank_you = any(word in page_text for word in THANK_YOU_KEYWORDS)
+            reward = any(word in page_text for word in REWARD_KEYWORDS)
+            receipt = waiting_submission and thank_you and reward and last_click and page_text != last_click[2] and not any(
+                _label(item) in SUBMIT_KEYWORDS + NEXT_KEYWORDS for item in items
+            )
+            if any(_label(item) in SUBMITTED_LABELS for item in items) or receipt:
+                _log("已确认问卷提交结果，交回流程关闭问卷")
+                return True
+            if _exact_text(items, ("问卷已结束", "问卷已过期")):
+                return unfinished("问卷已结束或过期")
+
+            confirm = _exact_text(items, CONFIRM_DIALOG_BUTTONS)
+            cancel = _exact_text(items, CANCEL_DIALOG_BUTTONS)
+            resume = any(word in page_text for word in RESUME_PROMPT_KEYWORDS)
+            if any(word in page_text for word in ("关闭问卷", "退出游戏", "可在主界面")):
+                resume = False
+            validation = _validation_error(items, image)
+            action = None
+            if waiting_submission:
+                submit_confirm = find_crimson_button(items, image, ("确认提交", "确认提交问卷"))
+                submitting_prompt = submit_confirm or any(
+                    word in page_text for word in ("是否提交", "确定提交", "确认提交问卷")
+                )
+                submit_confirm = submit_confirm or confirm
+                if submit_wait >= 6:
+                    return unfinished("提交后未看到成功页")
+                submit_wait += 1
+                if not confirmed_submission and submitting_prompt and cancel and submit_confirm:
+                    action = ("确认提交", submit_confirm["box"])
+                    confirmed_submission = True
+                    submit_wait = 0
+                elif validation:
+                    waiting_submission = False
+                else:
+                    time.sleep(.5)
+                    continue
+
+            if action is None and confirm and resume:
+                action = ("继续上次作答", confirm["box"])
+            elif action is None and confirm and cancel:
+                return unfinished("检测到未确认用途的弹窗，请手动处理")
+
+            start = find_crimson_button(items, image, START_KEYWORDS) if action is None else None
+            if start:
                 consent = find_text_item(items, CONSENT_KEYWORDS)
-                if consent:
-                    pos = find_consent_click(img, consent["box"])
-                    if pos is not None:
-                        _log(f"第 {step} 步勾选隐私同意 {pos} 并点击「{start_btn['text']}」")
-                        tap(pos[0], pos[1], delay=0.4)
-                bx, by, bw, bh = start_btn["box"]
-                tap(bx + bw // 2, by + bh // 2, delay=1.4)
-                stale_scrolls = 0
-                error_retries = 0
+                point = find_consent_click(image, consent["box"]) if consent else None
+                action = ("勾选同意", (*point, 0, 0)) if point else (start["text"], start["box"])
+
+            if action is None:
+                ratings = find_rating_rows(items, image, default_rating=default_rating)
+                matrix = find_matrix_radio_rows(items, image, default_rating=default_rating)
+                blocks = find_option_blocks(items, image)
+                row = next((row for row in ratings + matrix if not row["answered"]), None)
+                block = next((block for block in blocks if not block["selected"]), None)
+                if row:
+                    action = ("选择评分", (*row["click"], 0, 0))
+                elif block:
+                    pick = block["pick"]
+                    action = (f"选择 {pick['text']}", (*pick["click"], 0, 0))
+                elif validation:
+                    option = _additional_option(validation, blocks)
+                    if option is None or validation_attempts >= 6:
+                        return unfinished(f"仍有题目需要人工处理：{validation['text']}")
+                    validation_attempts += 1
+                    action = (f"补选 {option['text']}", (*option["click"], 0, 0))
+                else:
+                    validation_attempts = 0
+                    next_button = find_crimson_button(items, image, NEXT_KEYWORDS)
+                    submit = find_crimson_button(items, image, SUBMIT_KEYWORDS)
+                    if next_button:
+                        action = (next_button["text"], next_button["box"])
+                    elif submit:
+                        action = ("提交问卷", submit["box"])
+
+            if action:
+                label, (x, y, width, height) = action
+                point = (x + width // 2, y + height // 2)
+                if last_click and label == last_click[0] and all(
+                    abs(a - b) <= 8 for a, b in zip(point, last_click[1])
+                ) and (page_text == last_click[2] or _frame_diff(last_click[3], image) < 0.2):
+                    unchanged_after_click += 1
+                    if unchanged_after_click >= 3:
+                        return unfinished(f"点击「{label}」后画面没有确认变化")
+                    time.sleep(.35)
+                    continue
+                if stopped():
+                    return False
+                if not (0 <= point[0] < w and 0 <= point[1] < h):
+                    return unfinished(f"「{label}」的位置超出问卷画面")
+                before_click = image.copy()
+                clicked = ctrl.post_click(*point).wait()
+                if stopped():
+                    return False
+                if not clicked.succeeded:
+                    return unfinished(f"点击「{label}」失败")
+                _log(f"点击「{label}」")
+                if label == "提交问卷":
+                    waiting_submission = True
+                    confirmed_submission = False
+                    submit_wait = 0
+                last_click = (label, point, page_text, before_click)
+                scroll_frame = None
+                stale_scrolls = unchanged_after_click = 0
+                time.sleep(.25)
                 continue
 
-            # 4. Detect all widgets on current viewport
-            err_item = find_text_item(items, ERROR_KEYWORDS)
-            rating_rows = find_rating_rows(items, img, default_rating=default_rating)
-            matrix_rows = find_matrix_radio_rows(items, img, default_rating=default_rating)
-            option_blocks = find_option_blocks(items, img)
-
-            acted = False
-
-            # 4a. Fill all visible unanswered rating rows (1..5 bars, default 4 = 比较满意)
-            for r in rating_rows:
-                if not r["answered"]:
-                    _log(f"第 {step} 步填写评分条 y={r['cy']} -> {r['target_val']}")
-                    if not tap(r["click"][0], r["click"][1], delay=0.25):
-                        return True
-                    acted = True
-
-            # 4b. Fill all visible unanswered matrix radio rows (○ ○ ○ ○ ○ grid, default col 4 = 比较认同/满意)
-            for mr in matrix_rows:
-                if not mr["answered"]:
-                    _log(f"第 {step} 步填写矩阵单选 y={mr['cy']} -> 第 {mr['target_col']} 列")
-                    if not tap(mr["click"][0], mr["click"][1], delay=0.25):
-                        return True
-                    acted = True
-
-            # 4c. Fill all visible unanswered vertical radio/checkbox blocks (only once per block!)
-            for blk in option_blocks:
-                if not blk["selected"]:
-                    pick = blk["pick"]
-                    _log(f"第 {step} 步勾选题目选项 -> {pick['text']}")
-                    if not tap(pick["click"][0], pick["click"][1], delay=0.28):
-                        return True
-                    acted = True
-
-            # 4d. If validation error is shown AND steps 4a-4c found nothing unanswered
-            # (e.g. multi-select minimum >= 2 not met, or required open-ended textarea!)
-            if err_item and not acted:
-                err_y = err_item["box"][1]
-                error_retries += 1
-                _log(f"第 {step} 步处理校验提示「{err_item['text']}」at y={err_y} (第 {error_retries} 次)")
-                if error_retries > 6:
-                    _log("校验错误连续多次无法消除，安全退出避免死循环")
-                    return True
-                # Try picking an additional unselected checkbox in the block below error
-                below_blocks = [b for b in option_blocks if b["bottom_y"] >= err_y]
-                if below_blocks:
-                    blk = below_blocks[0]
-                    unselected = [
-                        o for o in blk["options"]
-                        if not o["selected"] and not any(kw in o["text"] for kw in AVOID_OPTION_KEYWORDS)
-                    ] or [o for o in blk["options"] if not o["selected"]]
-                    if unselected:
-                        pick = unselected[0]
-                        _log(f"补选多选校验项: {pick['text']}")
-                        if not tap(pick["click"][0], pick["click"][1], delay=0.3):
-                            return True
-                        acted = True
-                # Otherwise assume a required textarea / input box below the error badge
-                if not acted:
-                    input_x = int(w * 0.35)
-                    input_y = min(int(h * 0.85), err_y + int(h * 0.12))
-                    _log(f"尝试在必填文本框 ({input_x}, {input_y}) 输入「{fill_text}」")
-                    if not tap(input_x, input_y, delay=0.5):
-                        return True
-                    if not is_stopping():
-                        ctrl.post_input_text(fill_text).wait()
-                        time.sleep(0.4)
-                        tap(int(w * 0.92), int(h * 0.12), delay=0.4)
-                    acted = True
-            elif not err_item:
-                error_retries = 0
-
-            # 5. Look for crimson Submit / Next button
-            action_btn = (
-                find_crimson_button(items, img, SUBMIT_KEYWORDS)
-                or find_crimson_button(items, img, NEXT_KEYWORDS)
-            )
-            if action_btn:
-                bx, by, bw, bh = action_btn["box"]
-                _log(f"第 {step} 步点击底部按钮「{action_btn['text']}」")
-                if not tap(bx + bw // 2, by + bh // 2, delay=1.2):
-                    return True
-                stale_scrolls = 0
-                prev_img = img
-                continue
-
-            # 6. No bottom button yet -> scroll down to reveal remaining questions / button
-            if acted:
-                prev_img = img
-                if not swipe_down_page(h, w):
-                    return True
-                stale_scrolls = 0
-                continue
-
-            diff = _frame_diff(prev_img, img)
-            if diff < 1.2:
+            if _frame_diff(scroll_frame, image) < 1.2:
                 stale_scrolls += 1
                 if stale_scrolls >= 3:
-                    _log("连续多次滚动画面未变化且无按钮，关闭问卷避免死循环")
-                    tap(close_btn[0], close_btn[1], delay=1.0)
-                    return True
+                    return unfinished("连续滚动后画面没有变化")
             else:
                 stale_scrolls = 0
-            prev_img = img
-            if not swipe_down_page(h, w):
-                return True
+            scroll_frame = image.copy()
+            last_click = None
+            if stopped():
+                return False
+            scrolled = ctrl.post_swipe(w // 2, int(h * .80), w // 2, int(h * .30), 450).wait()
+            if stopped():
+                return False
+            if not scrolled.succeeded:
+                return unfinished("滚动失败")
+            time.sleep(.65)
 
-        _log(f"已达到最大步数上限 ({max_steps})，安全退出问卷任务")
-        return True
+        return unfinished(f"已达到 {max_steps} 步上限")

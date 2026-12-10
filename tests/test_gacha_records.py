@@ -1,8 +1,12 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec=importlib.util.spec_from_file_location('records',Path(__file__).resolve().parents[1]/'agent/gacha_records.py')
 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
@@ -30,6 +34,98 @@ class RecordsTest(unittest.TestCase):
         self.assertNotIn('/',c['id'])
         self.assertEqual(0,self.store.snapshot(c['id'])['total'])
 
+    def test_cli_uses_same_identity_fallback_and_aliases(self):
+        self.assertEqual(
+            '2026101510混沌都市诺克斯',
+            module.canonical_key(['2026.10-15_10', '混沌·都市', '諾克斯']),
+        )
+
+    def test_archive_cli_does_not_write_without_cross_process_lock(self):
+        self.store.categories()
+        original = self.store.catalog.read_bytes()
+        with module._file_lock(self.store.root):
+            script = Path(__file__).resolve().parents[1] / 'agent/gacha_records.py'
+            result = subprocess.run(
+                [sys.executable, str(script), 'add', '--root', self.temp.name, '--name', '阻塞测试'],
+                capture_output=True, encoding='utf-8', errors='replace', timeout=10,
+            )
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('抽卡档案正在被使用', result.stdout)
+        self.assertEqual(original, self.store.catalog.read_bytes())
+
+    def test_batch_preview_and_backup_preserve_other_rows_and_old_report(self):
+        archive = self.store.archive('default-0')
+        archive.mkdir(parents=True)
+        batch_id, started = 'a' * 32, 1_700_000_000_000
+        old = dict(index=1, cells=['2026-10-15 10:00:00', '相似卡池', '诺克斯'], rarity='狂', type='常驻')
+        new = dict(old, index=2, collection_id=batch_id, collection_started_at_ms=started)
+        other = dict(new, index=3, collection_id='b' * 32)
+        def encode(row):
+            return (json.dumps(row, ensure_ascii=False) + '\r\n').encode('utf-8')
+
+        path = archive / '常驻.jsonl'
+        path.write_bytes(b'\xef\xbb\xbf' + encode(old) + encode(new) + encode(other))
+        second = archive / '活动.jsonl'
+        second.write_bytes(encode(dict(new, index=4)))
+        old_report = archive.with_suffix('.md')
+        old_report.write_bytes(b'earlier report')
+        os.utime(old_report, (started / 1000 - 10, started / 1000 - 10))
+        current_report = archive.with_suffix('.xlsx')
+        current_report.write_bytes(b'recent report')
+        os.utime(current_report, (started / 1000 + 10, started / 1000 + 10))
+        details = self.store.collection_batch('default-0', batch_id, started)
+        self.assertEqual(2, details['count'])
+        self.assertEqual(['诺克斯'] * 2, [record['name'] for record in details['records']])
+        self.assertEqual(2, len(self.store.collection_batches('default-0')['batches']))
+        result = self.store.delete_collection_batch('default-0', batch_id, started, details['revision'])
+
+        backup = Path(result['backup'])
+        self.assertEqual(encode(new), (backup / path.name).read_bytes())
+        self.assertEqual(encode(dict(new, index=4)), (backup / second.name).read_bytes())
+        self.assertEqual(b'recent report', (backup / 'records.xlsx').read_bytes())
+        self.assertEqual(b'\xef\xbb\xbf' + encode(old) + encode(other), path.read_bytes())
+        self.assertEqual(b'earlier report', old_report.read_bytes())
+        self.assertFalse(current_report.exists())
+
+    def test_permanent_deletion_requires_current_revision_and_creates_no_backup(self):
+        archive = self.store.archive('default-0')
+        archive.mkdir(parents=True)
+        batch_id = 'a' * 32
+        record = dict(cells=['2026-10-15 10:00:00', '卡池', '甲'], collection_id=batch_id, collection_started_at_ms=1000)
+        path = archive / '活动.jsonl'
+        path.write_text(json.dumps(record), encoding='utf-8')
+        original = self.store.collection_batch('default-0', batch_id, 1000)
+        record['cells'][-1] = '乙'
+        path.write_text(json.dumps(record), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, '批次内容已变化'):
+            self.store.delete_collection_batch('default-0', batch_id, 1000, original['revision'], permanent=True)
+        self.assertEqual(record, json.loads(path.read_text(encoding='utf-8')))
+        current = self.store.collection_batch('default-0', batch_id, 1000)
+        result = self.store.delete_collection_batch('default-0', batch_id, 1000, current['revision'], permanent=True)
+        self.assertEqual(dict(count=1, backup=None), result)
+        self.assertEqual(b'', path.read_bytes())
+        self.assertFalse((self.store.root / 'deleted-gacha').exists())
+
+    def test_batch_delete_rolls_back_an_archive_write_failure(self):
+        archive = self.store.archive('default-0')
+        archive.mkdir(parents=True)
+        batch_id = 'a' * 32
+        row = dict(cells=['2026-10-15 10:00:00', '卡池', '甲'], collection_id=batch_id, collection_started_at_ms=1000)
+        payload = (json.dumps(row) + '\n').encode('utf-8')
+        first, second = archive / 'a.jsonl', archive / 'b.jsonl'
+        for path in (first, second):
+            path.write_bytes(payload)
+        details = self.store.collection_batch('default-0', batch_id, 1000)
+        replace = self.store._replace_file
+        def fail_second(path, content):
+            if path == second:
+                raise OSError('injected archive write failure')
+            replace(path, content)
+        with patch.object(self.store, '_replace_file', side_effect=fail_second):
+            with self.assertRaisesRegex(OSError, 'injected'):
+                self.store.delete_collection_batch('default-0', batch_id, 1000, details['revision'], permanent=True)
+        self.assertEqual(payload, first.read_bytes())
+        self.assertEqual(payload, second.read_bytes())
     def test_intervals_follow_consecutive_gold_within_selected_type(self):
         self.write('default-0',[('甲','普','A'),('乙','狂','A'),('丙','普','B'),('乙','狂','A'),('丁','狂','B')])
         data=self.store.snapshot('default-0')

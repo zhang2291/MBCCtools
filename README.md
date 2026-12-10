@@ -49,6 +49,8 @@ dotnet publish .\MFAAvalonia.Desktop\MFAAvalonia.Desktop.csproj -c Release -r wi
 & .\bin\AnyCPU\Release\win-x64\publish\MFAAvalonia.exe
 ```
 
+如需交给别人测试，进入 MBCCtools 根目录并执行 `pwsh -File .\tools\build_local_gui.ps1`。脚本使用同级 MFAAvalonia 源码和 `agent/python/python.exe`，组装自包含的 Windows x64 ZIP，在临时目录解压验证后输出到 `artifacts/desktop`，同时生成 SHA-256 校验文件。解压后双击 `Start-MBCCtools.cmd`，测试包使用解压目录自己的配置和档案。
+
 ## Android 版构建
 
 环境：JDK 17、Android SDK、Python 3，并将当前 Fork 的 `MaaFwApp` 放在同级目录。

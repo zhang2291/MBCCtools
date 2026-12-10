@@ -13,11 +13,10 @@ import pathlib
 import os
 import numpy as np
 import functools
-from contextlib import contextmanager
 import re
 import sys
-import threading
 import time
+import uuid
 
 try:
     import cv2
@@ -28,6 +27,14 @@ from maa.agent.agent_server import AgentServer
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 from maa.pipeline import JOCR, JRecognitionType, JTemplateMatch
+
+
+try:
+    from gacha_common import OCR_NAME_ALIASES, _normalize_name, archive_lock, canonical_gacha_key
+except ModuleNotFoundError as error:
+    if error.name != "gacha_common":
+        raise
+    from agent.gacha_common import OCR_NAME_ALIASES, _normalize_name, archive_lock, canonical_gacha_key
 
 
 def _log(msg):
@@ -102,38 +109,6 @@ KNOWN_SINNERS = {
 }
 
 # 常见 OCR 错别字/漏字别名纠错字典
-OCR_NAME_ALIASES = {
-    # 简繁及形近字纠错
-    "卡茲安": "卡兹安",
-    "县": "昙",
-    "克斯蒂娜": "克里斯蒂娜",
-    "雷比妮斯": "雷比尼斯",
-    "诺克断": "诺克斯",
-    "澈澈": "澈",
-    "澈县": "澈",
-    # 常见 OCR 繁体或异体字规范
-    "溫蒂": "温蒂",
-    "蘭利": "兰利",
-    "切爾西伯爵": "切尔西伯爵",
-    "福克斯先生": "福克斯先生",
-    "露薇婭·蕾": "露薇娅·蕾",
-    "愛緹": "爱缇",
-    "觀星者": "观星者",
-    "麥昆": "麦昆",
-    "萊塔": "莱塔",
-    "狼獾": "狼獾",
-    "瑪奇朵": "玛奇朵",
-}
-
-
-def _normalize_name(name):
-    if not name:
-        return ""
-    stripped = name.strip()
-    stripped = re.sub(r"^[·\s\-_]+|[·\s\-_]+$", "", stripped)
-    return OCR_NAME_ALIASES.get(stripped, stripped)
-
-
 def _normalize_pool(pool):
     """规范化卡池名称中的已知分隔符（.、•、· 统一为 ·）、首尾及内部多余空白与全角/半角差异。"""
     if not pool:
@@ -247,11 +222,13 @@ class _RecordSession:
     这样十连里同秒重复的同名条目（实测存在）不会被误判成已采过。
     """
 
-    def __init__(self, path, ts, store_counts, by_timestamp=None):
+    def __init__(self, path, ts, store_counts, by_timestamp=None, last_index=0):
         self.path = path
         self.ts = ts
         self.store_counts = store_counts
         self.by_timestamp = by_timestamp or {}
+        self.last_index = last_index
+        self.collection_id = uuid.uuid4().hex
         self.run_counts = {}
         self.last_page = None
         self.last_keys = None
@@ -263,6 +240,7 @@ class _RecordSession:
         self.cross_page_buffer = []
         # 页头追踪类型，由 GachaRecordPoolType 在采集前写入；没识别出来保持 None
         self.pool_type = None
+        self.confirmed_pool_heading = None
         self.consumed_hist = {}
         self.last_corrupted_count = 0
         self.status = "running"
@@ -336,59 +314,8 @@ def _data_root():
     return pathlib.Path(os.environ.get("MBCC_DATA_DIR", str(_project_root() / "data")))
 
 
-_THREAD_LOCK = threading.RLock()
-
-
-@contextmanager
 def _archive_lock():
-    root = _data_root()
-    root.mkdir(parents=True, exist_ok=True)
-    with _THREAD_LOCK:
-        lock_file = root / ".gacha.lock"
-        with open(lock_file, "a+b") as lock:
-            locked = False
-            if os.name == "nt":
-                import msvcrt
-                for _ in range(10):
-                    try:
-                        lock.seek(0)
-                        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-                        locked = True
-                        break
-                    except Exception:
-                        time.sleep(0.02)
-                if not locked:
-                    try:
-                        lock.seek(0)
-                        msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
-                        locked = True
-                    except Exception as e:
-                        _log(f"⚠ 获取文件锁失败: {e}")
-            else:
-                try:
-                    import fcntl
-                    # POSIX record locks interoperate with Android FileChannel locks.
-                    fcntl.lockf(lock, fcntl.LOCK_EX)
-                    locked = True
-                except Exception as e:
-                    _log(f"⚠ 获取文件锁失败: {e}")
-            try:
-                yield
-            finally:
-                if locked:
-                    if os.name == "nt":
-                        import msvcrt
-                        try:
-                            lock.seek(0)
-                            msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
-                        except Exception:
-                            pass
-                    else:
-                        try:
-                            import fcntl
-                            fcntl.lockf(lock, fcntl.LOCK_UN)
-                        except Exception:
-                            pass
+    return archive_lock(_data_root())
 
 
 def _locked(method):
@@ -400,7 +327,7 @@ def _locked(method):
 
 
 def _load_store(archive_dir):
-    """读档案目录下所有 <类型>.jsonl，返回全局 canonical_key->出现次数、总条数与时间戳索引。
+    """读取历史记录，返回去重计数、总条数、时间戳索引和已使用的最大序号。
 
     身份键含时间+卡池+名称，跨类型不可能撞，全局一份去重计数即可。
     特别注意：历史记录文件中可能存在旧版点号时间戳或未归一化错字，统一用 _row_sig 重新推导标准 Key，
@@ -409,6 +336,7 @@ def _load_store(archive_dir):
     counts = {}
     by_timestamp = {}
     total = 0
+    last_index = 0
     with _archive_lock():
         for fp in sorted(archive_dir.glob("*.jsonl")):
             with open(fp, encoding="utf-8") as f:
@@ -417,6 +345,9 @@ def _load_store(archive_dir):
                         record = json.loads(line)
                     except (json.JSONDecodeError, KeyError, TypeError):
                         continue
+                    index = record.get("index")
+                    if type(index) is int:
+                        last_index = max(last_index, index)
                     cells = record.get("cells", [])
                     key = _row_sig(cells) if cells else record.get("key")
                     if key:
@@ -438,7 +369,7 @@ def _load_store(archive_dir):
                                 "line_no": line_idx,
                             })
                     total += 1
-    return counts, total, by_timestamp
+    return counts, total, by_timestamp, max(total, last_index)
 
 
 def _get_session(archive):
@@ -449,10 +380,12 @@ def _get_session(archive):
     ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     root = _data_root() / archive
     root.mkdir(parents=True, exist_ok=True)
-    store_counts, total, by_timestamp = _load_store(root)
-    session = _RecordSession(root, ts, store_counts, by_timestamp)
+    load_started = time.perf_counter()
+    store_counts, total, by_timestamp, last_index = _load_store(root)
+    load_seconds = time.perf_counter() - load_started
+    session = _RecordSession(root, ts, store_counts, by_timestamp, last_index)
     _sessions[archive] = session
-    _log(f"抽卡记录会话开始 -> {root}（已有 {total} 条）")
+    _log(f"抽卡记录会话开始 -> {root}（已有 {total} 条，加载历史档案耗时 {load_seconds:.3f}s）")
     return session
 
 
@@ -788,18 +721,9 @@ def _patch_jsonl_rarities(updates_by_file):
 
 
 def _row_sig(cells):
-    """一条记录的身份键：统一去除空白与时间分隔符，且规范化卡池与角色名。
-    保证跨设备、跨运行、不管 OCR 空格、点号还是错字变体，Key 恒定一致。"""
     if len(cells) >= 3:
-        ts_digits = re.findall(r"\d+", str(cells[0]))
-        if len(ts_digits) >= 6:
-            ts = "".join(ts_digits[:6])
-        else:
-            ts = re.sub(r"[\s\.\_T\-:]+", "", str(cells[0]))
-        pool = re.sub(r"[\s\·\.\•\u2022\u25cf\u00b7]+", "", str(cells[1]))
-        name = _normalize_name(str(cells[-1]).strip())
-        return f"{ts}{pool}{name}"
-    return re.sub(r"[\s\·\.\•\u2022\u25cf\u00b7]+", "", "".join(str(c) for c in cells))
+        return canonical_gacha_key(cells)
+    return re.sub(r"[\s\·\.\••●·]+", "", "".join(str(c) for c in cells))
 
 
 # 实测与官方卡池类型：活动/常规/限定/返场限定/定向/综合/统合/常驻/特选/新手 等
@@ -818,6 +742,34 @@ DEFAULT_POOL_TYPES = [
 ]
 # OCR 把小字号的「综合」标签读成"统合"（置信度 1.0，形近字），类型匹配要把别名算上
 TYPE_ALIASES = {"综合": ["统合"]}
+
+_ARCHIVE_POOL_NAMES = {
+    "新角色": "活动", "活动": "活动",
+    "限定": "限定", "联动": "联动", "常驻": "常驻", "定向": "定向",
+    "复刻": "复刻", "返场": "复刻", "返场限定": "复刻", "限定复刻": "复刻", "复刻限定": "复刻",
+}
+_PRESET_ARCHIVE_NAMES = {
+    "default-0": "新角色", "default-1": "限定", "default-2": "联动",
+    "default-3": "常驻", "default-4": "复刻",
+}
+
+
+def _named_archive(archive):
+    parts = pathlib.PurePosixPath(str(archive)).parts
+    if len(parts) != 3 or parts[:2] != ("record", "gacha"):
+        return None
+    category_id = parts[2]
+    try:
+        catalog = json.loads((_data_root() / "gacha-categories.json").read_text(encoding="utf-8"))
+        if isinstance(catalog, list):
+            for category in catalog:
+                if isinstance(category, dict) and category.get("id") == category_id:
+                    name = category.get("name")
+                    if isinstance(name, str):
+                        return name.strip()
+    except (OSError, ValueError):
+        pass
+    return _PRESET_ARCHIVE_NAMES.get(category_id)
 
 
 def _match_type(text, types):
@@ -854,6 +806,7 @@ class GachaRecordPoolType(CustomRecognition):
         param = _parse_param(argv)
         archive = param.get("archive") or DEFAULT_ARCHIVE
         session = _get_session(archive)
+        session.confirmed_pool_heading = None
 
         roi = [argv.roi.x, argv.roi.y, argv.roi.w, argv.roi.h]
         if tuple(roi) == (0, 0, 0, 0):
@@ -869,13 +822,18 @@ class GachaRecordPoolType(CustomRecognition):
         types = param.get("types") or DEFAULT_POOL_TYPES
 
         best = None
+        confirmed_headings = set()
         for result in results:
             text = (getattr(result, "text", "") or "").strip()
             box = _rect_of(getattr(result, "box", None))
             score = float(getattr(result, "score", 0.0))
             if not text or box is None or score < min_score:
                 continue
-            matched = _match_type(re.sub(r"\s+", "", text), types)
+            compact = re.sub(r"\s+", "", text)
+            heading = re.match(r"^([\u4e00-\u9fff]{2,8})追踪", compact)
+            if heading and score >= max(min_score, 0.6):
+                confirmed_headings.add(heading.group(1))
+            matched = _match_type(compact, types)
             if matched and (best is None or score > best[0]):
                 best = (score, matched, text, box)
 
@@ -906,11 +864,36 @@ class GachaRecordPoolType(CustomRecognition):
             return None
 
         session.pool_type = best[1]
+        if len(confirmed_headings) == 1:
+            session.confirmed_pool_heading = confirmed_headings.pop()
         _log(f"GachaRecordPoolType 追踪类型={best[1]}（原文「{best[2]}」，置信度 {best[0]:.2f}）")
         return self.AnalyzeResult(
             box=best[3],
             detail={"type": best[1], "text": best[2], "score": best[0]},
         )
+
+
+@AgentServer.custom_action("GachaRecordVerifyArchive")
+class GachaRecordVerifyArchive(CustomAction):
+    def run(self, context, argv):
+        archive = _parse_param(argv).get("archive") or DEFAULT_ARCHIVE
+        if archive == DEFAULT_ARCHIVE:
+            return True  # The shared legacy archive can contain several tracking types.
+        session = _sessions.get(archive)
+        if session is None:
+            return False
+        name = _named_archive(archive)
+        actual = session.confirmed_pool_heading
+        expected_family = _ARCHIVE_POOL_NAMES.get(name)
+        actual_family = _ARCHIVE_POOL_NAMES.get(actual)
+        if not expected_family or not actual_family or expected_family == actual_family:
+            return True
+        reason = f"选择了「{name}」档案，游戏当前是「{actual}」追踪，本次未写入记录"
+        session.mark_partial(reason)
+        _write_progress(session, "done")
+        _log(reason)
+        _sessions.pop(archive, None)
+        return False
 
 
 @AgentServer.custom_recognition("GachaRecordFirstPage")
@@ -1189,8 +1172,10 @@ class GachaRecordPage(CustomRecognition):
             roi = _as_rect(param.get("roi"), [0, 0, w, h])
 
         if session.attempts == 0:
-            session.store_counts, _, session.by_timestamp = _load_store(session.path)
+            load_started = time.perf_counter()
+            session.store_counts, total, session.by_timestamp, session.last_index = _load_store(session.path)
             session.consumed_hist = {}
+            _log(f"抽卡记录首轮识别刷新历史档案：{total} 条，耗时 {time.perf_counter() - load_started:.3f}s")
         session.attempts += 1
         if session.attempts > int(param.get("max_pages", 100)):
             _log(f"GachaRecordPage 达到 max_pages，转汇总导出（本次已新增 {session.new_count} 条）")
@@ -1483,10 +1468,13 @@ class GachaRecordPage(CustomRecognition):
                     for cells, key, rarity in fresh:
                         session.new_count += 1
                         total += 1
+                        session.last_index += 1
                         session.store_counts[key] = session.store_counts.get(key, 0) + 1
                         f.write(json.dumps(
-                            {"index": total, "key": key, "rarity": rarity,
-                             "type": session.pool_type, "cells": list(cells)},
+                            {"index": session.last_index, "key": key, "rarity": rarity,
+                             "type": session.pool_type, "cells": list(cells),
+                             "collection_id": session.collection_id,
+                             "collection_started_at_ms": int(session.started * 1000)},
                             ensure_ascii=False,
                         ) + "\n")
                         _log(f"GachaRecordPage 写入新增记录: {cells} (key={key}, rarity={rarity})")

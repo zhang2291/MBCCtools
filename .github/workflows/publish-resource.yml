@@ -39,9 +39,20 @@ jobs:
           cp interface.json dist/package/interface.json
           cp -R resource dist/package/resource
           cp -R agent dist/package/agent
+          python - "$TAG" <<'PY'
+          from datetime import datetime
+          from pathlib import Path
+          import sys
+
+          tag = sys.argv[1]
+          version = tag.removeprefix("resource-v")
+          if len(version) != 15 or datetime.strptime(version, "%Y%m%d-%H%M%S").strftime("%Y%m%d-%H%M%S") != version:
+              raise ValueError("Expected resource-vYYYYMMDD-HHmmss")
+          Path("dist/package/.resource-version").write_text(version + "\n", encoding="utf-8")
+          PY
           (
             cd dist/package
-            zip -qr ../MBCCtools-resource.zip interface.json resource agent
+            zip -qr ../MBCCtools-resource.zip .resource-version interface.json resource agent
           )
           SHA256=$(sha256sum dist/MBCCtools-resource.zip | awk '{print $1}')
           ASSET_URL="https://github.com/${REPO}/releases/download/${TAG}/MBCCtools-resource.zip"

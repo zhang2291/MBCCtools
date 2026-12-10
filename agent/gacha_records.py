@@ -1,19 +1,25 @@
 """Desktop archive API. No device access; category IDs isolate archives from game tracking types."""
 import argparse
-from contextlib import contextmanager
 from io import BytesIO
 from collections import Counter, defaultdict
 import datetime
 import functools
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import shutil
 import tempfile
-import threading
-import time
 import uuid
+
+try:
+    from gacha_common import archive_lock as _file_lock, canonical_gacha_key
+except ModuleNotFoundError as error:
+    if error.name != "gacha_common":
+        raise
+    from agent.gacha_common import archive_lock as _file_lock, canonical_gacha_key
+
 
 DEFAULTS = ['新角色', '限定', '联动', '常驻', '复刻']
 
@@ -60,82 +66,9 @@ def _classify_up(pool, game_type, name, catalog):
 
 
 def canonical_key(cells, fallback_key=""):
-    """标准化去重键，与 gacha.py 保持完全统一。"""
     if isinstance(cells, list) and len(cells) >= 3:
-        ts_digits = "".join(re.findall(r"\d+", str(cells[0]))[:6])
-        pool = re.sub(r"[\s\·\.\•\u2022\u25cf\u00b7]+", "", str(cells[1]))
-        name = str(cells[-1]).strip()
-        try:
-            from agent.gacha import _normalize_name
-            name = _normalize_name(name)
-        except Exception:
-            pass
-        return f"{ts_digits}{pool}{name}"
+        return canonical_gacha_key(cells)
     return fallback_key
-
-_RECORD_LOCK = threading.RLock()
-_LOCK_STATE = threading.local()
-
-
-@contextmanager
-def _file_lock(root):
-    root = Path(root).resolve()
-    root.mkdir(parents=True, exist_ok=True)
-    if not hasattr(_LOCK_STATE, "roots"):
-        _LOCK_STATE.roots = set()
-
-    root_str = str(root)
-    if root_str in _LOCK_STATE.roots:
-        yield
-        return
-
-    with _RECORD_LOCK:
-        lock_file = root / ".gacha.lock"
-        with open(lock_file, "a+b") as lock:
-            locked = False
-            if os.name == "nt":
-                import msvcrt
-                for _ in range(10):
-                    try:
-                        lock.seek(0)
-                        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-                        locked = True
-                        break
-                    except Exception:
-                        time.sleep(0.02)
-                if not locked:
-                    try:
-                        lock.seek(0)
-                        msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
-                        locked = True
-                    except Exception:
-                        pass
-            else:
-                try:
-                    import fcntl
-                    fcntl.lockf(lock, fcntl.LOCK_EX)
-                    locked = True
-                except Exception:
-                    pass
-            _LOCK_STATE.roots.add(root_str)
-            try:
-                yield
-            finally:
-                _LOCK_STATE.roots.discard(root_str)
-                if locked:
-                    if os.name == "nt":
-                        import msvcrt
-                        try:
-                            lock.seek(0)
-                            msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
-                        except Exception:
-                            pass
-                    else:
-                        try:
-                            import fcntl
-                            fcntl.lockf(lock, fcntl.LOCK_UN)
-                        except Exception:
-                            pass
 
 
 class Records:
@@ -247,13 +180,120 @@ class Records:
                         if skipped is not None:
                             skipped.append(f'{cat_name}/{file.name} 第 {line_no} 行：JSON 解析失败')
                         continue
-                    if not isinstance(record.get('cells'), list) or len(record['cells']) < 3:
+                    if not isinstance(record, dict) or not isinstance(record.get('cells'), list) or len(record['cells']) < 3:
                         # 容错跳过不完整/损坏记录，避免阻断整个分类读取
                         if skipped is not None:
                             skipped.append(f'{cat_name}/{file.name} 第 {line_no} 行：缺少时间/卡池/角色列')
                         continue
                     rows.append(record)
             return rows
+
+    @staticmethod
+    def _batch_identity(row):
+        batch_id, started = row.get('collection_id'), row.get('collection_started_at_ms')
+        if (isinstance(batch_id, str) and re.fullmatch(r'[0-9a-f]{32}', batch_id)
+                and type(started) is int and 0 < started <= 253402300799999):
+            return batch_id, started
+        return None
+
+    def collection_batches(self, category_id):
+        with _file_lock(self.root):
+            self._safe_batch_archive(category_id)
+            batches = Counter(identity for row in self.read(category_id) if (identity := self._batch_identity(row)))
+            return dict(batches=[
+                dict(id=batch_id, started_at_ms=started, count=count)
+                for (batch_id, started), count in sorted(batches.items(), key=lambda item: item[0][1], reverse=True)
+            ])
+
+    def _safe_batch_archive(self, category_id):
+        if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,79}', category_id):
+            raise ValueError('池子类型编号无效')
+        if category_id == 'legacy' and (self.root / '.gacha-legacy-hidden').exists():
+            raise ValueError('该类型已隐藏')
+        archive = self.root.resolve() / self.archive(category_id).relative_to(self.root)
+        if archive.resolve() != archive or (archive.exists() and not archive.is_dir()):
+            raise ValueError('档案目录无效或含链接，拒绝操作')
+        for file in archive.glob('*.jsonl'):
+            if file.resolve() != file or not file.is_file():
+                raise ValueError('档案文件无效或含链接，拒绝操作')
+        return archive
+
+    def _read_collection_batch(self, archive, batch_id, started_at_ms):
+        if not re.fullmatch(r'[0-9a-f]{32}', batch_id) or started_at_ms <= 0:
+            raise ValueError('采集批次无效')
+        rows, changes, removed_files = [], {}, {}
+        revision = hashlib.sha256()
+        for file in sorted(archive.glob('*.jsonl')):
+            original = file.read_bytes()
+            bom = b'\xef\xbb\xbf' if original.startswith(b'\xef\xbb\xbf') else b''
+            kept, removed = [], []
+            for number, line in enumerate(original[len(bom):].splitlines(keepends=True), 1):
+                if not line.strip():
+                    kept.append(line)
+                    continue
+                try:
+                    row = json.loads(line)
+                    if not isinstance(row, dict):
+                        raise ValueError()
+                except (ValueError, UnicodeError) as error:
+                    raise ValueError(f'{file.name} 第 {number} 行损坏，拒绝修改档案') from error
+                if row.get('collection_id') != batch_id:
+                    kept.append(line)
+                    continue
+                if self._batch_identity(row) != (batch_id, started_at_ms):
+                    raise ValueError('采集批次标记不一致，请刷新档案')
+                cells = row.get('cells')
+                if not isinstance(cells, list) or len(cells) < 3 or not all(isinstance(cell, str) for cell in cells):
+                    raise ValueError(f'{file.name} 第 {number} 行记录不完整，拒绝修改档案')
+                rows.append(dict(time=cells[0], pool=cells[1], name=cells[-1],
+                                 rarity=row.get('rarity'), tracking_type=row.get('type')))
+                removed.append(line)
+            if removed:
+                payload = b''.join(removed)
+                revision.update(file.name.encode('utf-8') + b'\0' + len(payload).to_bytes(8, 'big') + payload)
+                removed_files[file.name] = payload
+                changes[file] = bom + b''.join(kept) if kept else b''
+        if not rows:
+            raise ValueError('采集批次已不存在，请刷新档案')
+        rows.sort(key=lambda row: self.time({'cells': [row['time']]}), reverse=True)
+        return dict(records=rows, count=len(rows), revision=revision.hexdigest()), changes, removed_files
+
+    def collection_batch(self, category_id, batch_id, started_at_ms):
+        with _file_lock(self.root):
+            archive = self._safe_batch_archive(category_id)
+            details, _, _ = self._read_collection_batch(archive, batch_id, started_at_ms)
+            return details
+
+    def delete_collection_batch(self, category_id, batch_id, started_at_ms, revision, permanent=False):
+        with _file_lock(self.root):
+            archive = self._safe_batch_archive(category_id)
+            details, changes, removed = self._read_collection_batch(archive, batch_id, started_at_ms)
+            if details['revision'] != revision:
+                raise ValueError('批次内容已变化，请重新查看明细后再删除')
+
+            for extension in ('xlsx', 'md'):
+                report = archive.with_suffix('.' + extension)
+                if report.resolve() != report or (report.exists() and not report.is_file()):
+                    raise ValueError('档案报告无效或含链接，拒绝操作')
+                if report.exists() and report.stat().st_mtime_ns // 1_000_000 >= started_at_ms:
+                    if not permanent:
+                        removed['records.' + extension] = report.read_bytes()
+                    changes[report] = None
+
+            backup = None
+            if not permanent:
+                backup_root = self.root.resolve() / 'deleted-gacha'
+                if backup_root.resolve() != backup_root:
+                    raise ValueError('备份目录含链接，拒绝操作')
+                backup = backup_root / f'batch-{category_id}-{batch_id}-{uuid.uuid4().hex}'
+                backup.mkdir(parents=True)
+                for name, payload in removed.items():
+                    self._replace_file(backup / name, payload)
+                metadata = dict(category=self.category(category_id), id=batch_id, started_at_ms=started_at_ms,
+                                count=details['count'], revision=revision)
+                self._replace_file(backup / 'batch.json', json.dumps(metadata, ensure_ascii=False).encode('utf-8'))
+            self._apply_changes(changes)
+            return dict(count=details['count'], backup=str(backup) if backup else None)
 
     @staticmethod
     def time(row):
@@ -567,16 +607,20 @@ class Records:
                         changes[source_archive / '导入.jsonl'] = staged_import.read_bytes()
                 changes[self.catalog] = staged.catalog.read_bytes()
                 if '未分类（旧记录）' in names: changes[self.root / '.gacha-legacy-hidden'] = None
-                before = {path: path.read_bytes() if path.exists() else None for path in changes}
-                committed = []
-                try:
-                    for path, content in changes.items():
-                        self._replace_file(path, content)
-                        committed.append(path)
-                except Exception:
-                    for path in reversed(committed): self._replace_file(path, before[path])
-                    raise
+                self._apply_changes(changes)
             return dict(count=total, categories=len(names))
+
+    def _apply_changes(self, changes):
+        before = {path: path.read_bytes() if path.exists() else None for path in changes}
+        committed = []
+        try:
+            for path, content in changes.items():
+                self._replace_file(path, content)
+                committed.append(path)
+        except Exception:
+            for path in reversed(committed):
+                self._replace_file(path, before[path])
+            raise
 
     @staticmethod
     def _replace_file(path, content):
@@ -584,12 +628,18 @@ class Records:
             path.unlink(missing_ok=True)
             return
         path.parent.mkdir(parents=True, exist_ok=True)
-        temp = path.with_name(path.name + '.import-tmp')
+        temp = None
         try:
-            with temp.open('wb') as stream:
-                stream.write(content); stream.flush(); os.fsync(stream.fileno())
+            with tempfile.NamedTemporaryFile(mode='wb', dir=path.parent, prefix='.gacha-', suffix='.tmp',
+                                             delete=False) as stream:
+                temp = Path(stream.name)
+                stream.write(content)
+                stream.flush()
+                os.fsync(stream.fileno())
             os.replace(temp, path)
-        finally: temp.unlink(missing_ok=True)
+        finally:
+            if temp is not None:
+                temp.unlink(missing_ok=True)
 
     def import_excel(self, category_id, source):
         from openpyxl import load_workbook
@@ -655,13 +705,17 @@ class Records:
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('operation',choices=['snapshot','add','export','import','delete','export-all','import-all'])
+    parser.add_argument('operation', choices=['snapshot','add','export','import','delete','export-all','import-all',
+                                            'batches','batch-details','delete-batch'])
     parser.add_argument('--root',required=True)
     parser.add_argument('--category',default='legacy')
     parser.add_argument('--name',default='')
     parser.add_argument('--path',default='')
     parser.add_argument('--pool',default='')
     parser.add_argument('--permanent',action='store_true')
+    parser.add_argument('--batch', default='')
+    parser.add_argument('--started-at-ms', type=int, default=0)
+    parser.add_argument('--revision', default='')
     args=parser.parse_args()
     records=Records(args.root)
     try:
@@ -671,6 +725,10 @@ def main():
         elif args.operation=='export': result=records.export(args.category,args.path,args.pool)
         elif args.operation=='export-all': result=records.export_all(args.path)
         elif args.operation=='import-all': result=records.import_all(args.path)
+        elif args.operation=='batches': result=records.collection_batches(args.category)
+        elif args.operation=='batch-details': result=records.collection_batch(args.category, args.batch, args.started_at_ms)
+        elif args.operation=='delete-batch': result=records.delete_collection_batch(
+            args.category, args.batch, args.started_at_ms, args.revision, permanent=args.permanent)
         else: result=records.import_excel(args.category,args.path)
         print(json.dumps(result,ensure_ascii=False))
     except Exception as e:

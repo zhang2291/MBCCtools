@@ -465,7 +465,8 @@
                 ]
             }
         },
-        "post_wait_freezes": 500
+        "post_wait_freezes": 500,
+        "max_hit": 5
     },
     "锈河": {
         "recognition": {

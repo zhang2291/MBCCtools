@@ -1,4 +1,5 @@
 """Real MaaFramework/AgentClient handshake with a blank offline controller, never a game device."""
+import argparse
 import os
 import pathlib
 import subprocess
@@ -20,6 +21,11 @@ from maa.tasker import Tasker
 from maa.toolkit import Toolkit
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--synthetic", action="store_true", help="Also replay the synthetic collection and export.")
+parser.add_argument("--mismatch-image", type=pathlib.Path, help="Replay a saved 常驻 record page against the 复刻 archive.")
+args = parser.parse_args()
 
 
 class OfflineController(CustomController):
@@ -69,7 +75,27 @@ with tempfile.TemporaryDirectory(prefix='mbcc-gacha-native-', ignore_cleanup_err
             assert controller.clicks == [], 'Unexpected click outside record page'
             assert not list((pathlib.Path(temp) / 'data').rglob('*.jsonl'))
             print('PASS: actual Maa resource load, TCP Agent handshake, Custom action/OCR guard, zero clicks outside record page')
-            if '--synthetic' in sys.argv:
+            if args.mismatch_image:
+                from PIL import Image
+                with Image.open(args.mismatch_image) as image:
+                    controller.frame = np.array(image.convert('RGB').resize((1280, 720)))[:, :, ::-1].copy()
+                archive = 'record/gacha/default-4'
+                overrides = {
+                    name: {'action': {'param': {'custom_action_param': {'archive': archive}}}}
+                    for name in ('抽卡记录_开始采集', '抽卡记录_核对档案', '抽卡记录汇总')
+                }
+                overrides['抽卡记录_识别追踪类型'] = {
+                    'recognition': {'param': {'custom_recognition_param': {'archive': archive, 'min_score': .35}}},
+                }
+                clicks_before = list(controller.clicks)
+                assert not tasker.post_task('抽卡记录', overrides).wait().succeeded
+                progress = json.loads((pathlib.Path(temp) / 'data/record/gacha/.progress.json').read_text(encoding='utf-8'))
+                assert progress['status'] == 'partial' and progress['new'] == 0, progress
+                assert '「复刻」' in progress['reason'] and '「常驻」' in progress['reason'], progress
+                assert controller.clicks == clicks_before, 'Mismatch must stop before paging'
+                assert not list((pathlib.Path(temp) / 'data').rglob('*.jsonl'))
+                print('PASS: saved game screenshot -> native pool OCR -> mismatch rejected before clicks and writes')
+            if args.synthetic:
                 from PIL import Image, ImageDraw, ImageFont
                 image = Image.new('RGB', (1280, 720), 'white')
                 draw = ImageDraw.Draw(image)

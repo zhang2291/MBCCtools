@@ -18,6 +18,8 @@ from maa.pipeline import JOCR, JOr, JRecognitionType, JTemplateMatch
 
 ROOT = Path(__file__).resolve().parent.parent
 COLUMNS = (290, 454, 616, 779, 942, 1105)
+COLOR_SIZE = 16
+COLOR_DISTANCE_LIMIT = 10
 _session = None
 
 
@@ -76,7 +78,7 @@ def _snapshot(controller):
 
 def _save_image(path, image):
     path.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(image[:, :, :3][:, :, ::-1]).save(path)
+    Image.fromarray(image[:, :, :3][:, :, ::-1]).save(path, compress_level=3)
 
 
 def _same_page(a, b):
@@ -153,9 +155,61 @@ def _catalog():
 
 
 @lru_cache(maxsize=512)
-def _template_color(template):
+def _template_colors(template):
     path = ROOT / 'resource/base/image' / template
-    return np.array(Image.open(path).convert('RGB').resize((16, 16))).astype(float)
+    with Image.open(path) as image:
+        colors = _resize_colors(image.convert('RGB'))
+        return image.size, colors, _color_block_sums(colors)[0]
+
+
+def _resize_colors(image):
+    return np.asarray(image.resize((COLOR_SIZE, COLOR_SIZE)))
+
+
+def _color_block_sums(colors):
+    # Sum each 4x4 region separately, retaining the three color channels.
+    return colors.reshape(-1, 4, 4, 4, 4, 3).sum(axis=(2, 4), dtype=np.int16)
+
+
+def _resized_card_positions(card, side):
+    columns = card.width - side + 1
+    rows = card.height - side + 1
+    colors = np.empty((columns * rows, COLOR_SIZE, COLOR_SIZE, 3), dtype=np.uint8)
+    for left in range(columns):
+        # Pillow resizes square RGB patches horizontally, then vertically.
+        # Reuse the horizontal pass for all overlapping crops in this column.
+        strip = card.crop((left, 0, left + side, card.height)).resize((COLOR_SIZE, card.height))
+        for top in range(rows):
+            colors[left * rows + top] = _resize_colors(strip.crop((0, top, COLOR_SIZE, top + side)))
+    return colors
+
+
+def _color_candidates(card_image, entries):
+    if len(entries) < 2:
+        return entries
+    try:
+        templates = [_template_colors(entry['template']) for entry in entries]
+    except OSError:
+        return entries
+    width, height = templates[0][0]
+    if width != height or any(size != (width, height) for size, _, _ in templates):
+        return entries
+    columns = card_image.shape[1] - width + 1
+    rows = card_image.shape[0] - height + 1
+    if columns <= 0 or rows <= 0 or columns * rows > 600:
+        return entries
+
+    card = Image.fromarray(card_image[:, :, :3][:, :, ::-1])
+    positions = _color_block_sums(_resized_card_positions(card, width))
+
+    # The absolute difference of two block sums cannot exceed the sum of the
+    # absolute pixel differences in that block. Exclude a template only when
+    # every position the native matcher can report already fails this bound.
+    limit = COLOR_DISTANCE_LIMIT * COLOR_SIZE * COLOR_SIZE * 3
+    return [
+        entry for entry, (_, _, template_sums) in zip(entries, templates)
+        if np.any(np.abs(positions - template_sums).sum(axis=(1, 2, 3)) <= limit)
+    ]
 
 
 def _color_matches(image, match, template):
@@ -166,20 +220,26 @@ def _color_matches(image, match, template):
     patch = image[y:y+h, x:x+w, :3][:, :, ::-1]
     if not patch.size:
         return False
-    actual = np.array(Image.fromarray(patch).resize((16, 16))).astype(float)
+    actual = _resize_colors(Image.fromarray(patch)).astype(np.int16)
+    _, expected, _ = _template_colors(template)
     # Maa TemplateMatch 默认灰度；同轮廓蓝/紫物品必须再核对颜色。
-    return float(np.abs(actual-_template_color(template)).mean()) <= 10
+    return float(np.abs(actual - expected).mean()) <= COLOR_DISTANCE_LIMIT
 
 
 def _match_card(context, image, category, catalog, roi):
-    remaining = [entry for entry in catalog if entry['category'] == category]
+    # The native matcher searches only this rectangle. Passing the crop also keeps
+    # the Agent from sending a full screenshot on every round of template matching.
+    x, y, width, height = roi
+    card_image = np.ascontiguousarray(image[y:y+height, x:x+width])
+    card_roi = [0, 0, card_image.shape[1], card_image.shape[0]]
+    remaining = _color_candidates(card_image, [entry for entry in catalog if entry['category'] == category])
     candidates = []
     while remaining:
         any_of = [dict(recognition=JRecognitionType.TemplateMatch,
-                       **asdict(JTemplateMatch(template=[entry['template']], roi=roi,
+                       **asdict(JTemplateMatch(template=[entry['template']], roi=card_roi,
                                               threshold=[entry.get('threshold', .88)])),
                        sub_name=entry['id']) for entry in remaining]
-        detail = context.run_recognition_direct(JRecognitionType.Or, JOr(any_of=any_of), image)
+        detail = context.run_recognition_direct(JRecognitionType.Or, JOr(any_of=any_of), card_image)
         sub_results = getattr(getattr(detail, 'best_result', None), 'sub_results', None)
         if not sub_results or len(sub_results) > len(remaining):
             raise ValueError('模板批量识别返回了无效的子结果')
@@ -195,7 +255,7 @@ def _match_card(context, image, category, catalog, roi):
                 matches = [best]
             for match in matches:
                 score = float(getattr(match, 'score', 0))
-                if score >= entry.get('threshold', .88) and _color_matches(image, match, entry['template']):
+                if score >= entry.get('threshold', .88) and _color_matches(card_image, match, entry['template']):
                     candidates.append((score, entry))
         remaining = remaining[len(sub_results):]
     candidates.sort(key=lambda pair: pair[0], reverse=True)
@@ -203,9 +263,16 @@ def _match_card(context, image, category, catalog, roi):
 
 
 def _scan_page(context, image, category, catalog, output, page, match_cache=None, unknown_crops=None):
+    page_started = time.perf_counter()
     cards = _cards(context, image)
+    cards_seconds = time.perf_counter() - page_started
     folder = _root() / 'captures' / _session['run_id'] / category
+    save_started = time.perf_counter()
     _save_image(folder / f'page-{page:02}.png', image)
+    save_seconds = time.perf_counter() - save_started
+    template_seconds = 0.0
+    unknown_seconds = 0.0
+    cache_hits = 0
     if match_cache is None:
         match_cache = {}
     if unknown_crops is None:
@@ -222,14 +289,19 @@ def _scan_page(context, image, category, catalog, output, page, match_cache=None
         match_key = (category, hashlib.sha256(image[y:y+145, x:x+136].tobytes()).hexdigest())
         candidates = match_cache.get(match_key)
         if candidates is None:
+            match_started = time.perf_counter()
             candidates = _match_card(context, image, category, catalog, [x, y, 136, 145])
+            template_seconds += time.perf_counter() - match_started
             match_cache[match_key] = candidates
+        else:
+            cache_hits += 1
         if (candidates and not candidates[0][1].get('ambiguous', False)
                 and (len(candidates) == 1 or candidates[0][0]-candidates[1][0] >= candidates[0][1].get('min_margin', .025))):
             score, entry = candidates[0]
             merge_item(output['items'], dict(id=entry['id'], name=entry['name'],
                        category=category, quantity=quantity, score=round(score, 4)))
         else:
+            unknown_started = time.perf_counter()
             crop_float = crop.astype(float)
             matched_digest = None
             for d, (prev_arr, prev_entry) in unknown_crops.items():
@@ -239,13 +311,20 @@ def _scan_page(context, image, category, catalog, output, page, match_cache=None
                         prev_entry['quantity'] = quantity
                         output['unknown'][d]['quantity'] = quantity
                     break
+            unknown_seconds += time.perf_counter() - unknown_started
             if matched_digest is None:
                 digest = crop_digest[:16]
                 path = folder / f'unknown-{digest}.png'
+                save_started = time.perf_counter()
                 _save_image(path, crop)
+                save_seconds += time.perf_counter() - save_started
                 entry = dict(quantity=quantity, image=str(path), page=page)
                 output['unknown'][digest] = entry
                 unknown_crops[digest] = (crop_float, entry)
+    _log(f'{category}第{page+1}页采集耗时：格位和数量OCR {cards_seconds:.3f}s，'
+         f'模板匹配 {template_seconds:.3f}s（缓存命中{cache_hits}/{len(cards)}），'
+         f'未知图标比对 {unknown_seconds:.3f}s，保存PNG {save_seconds:.3f}s，'
+         f'合计 {time.perf_counter() - page_started:.3f}s')
     return len(cards)
 
 
@@ -306,7 +385,9 @@ class InventoryScanCategory(CustomAction):
         _log(f'开始识别{category}，只截图和滑动，不打开物品')
         try:
             controller = context.tasker.controller
+            capture_started = time.perf_counter()
             image = _snapshot(controller)
+            _log(f'{category}首帧截图和预处理耗时：{time.perf_counter() - capture_started:.3f}s')
             # 分类标题必须匹配，防止入口失败后在其他页面滑动。
             title = ''.join(getattr(r, 'text', '') for r in _ocr(context, image, [260, 75, 420, 80]))
             if category not in title:
@@ -328,8 +409,11 @@ class InventoryScanCategory(CustomAction):
                 count += _scan_page(context, image, category, catalog, output, page, match_cache, unknown_crops)
                 output['pages'] += 1
                 _log(f'{category}第{page+1}页：已识别{len(output["items"])}种，未知图标{len(output["unknown"])}个')
+                swipe_started = time.perf_counter()
                 newer = _swipe(controller, True)
+                swipe_seconds = time.perf_counter() - swipe_started
                 still = still+1 if _same_page(image, newer) else 0
+                _log(f'{category}第{page+1}页滑动、等待和截图耗时：{swipe_seconds:.3f}s，连续相似画面{still}次')
                 image = newer
                 if still >= 2:
                     output['reason'] = '已到列表底部'
@@ -348,7 +432,9 @@ class InventoryScanCategory(CustomAction):
             output['reason'] = f'扫描失败：{type(exc).__name__}: {exc}'
             return False
         finally:
+            export_started = time.perf_counter()
             export_session(_session)
+            _log(f'{category}快照导出耗时：{time.perf_counter() - export_started:.3f}s')
             _log(f'{category}扫描结束：{output["reason"]}；结果{output["status"]}')
 
 
