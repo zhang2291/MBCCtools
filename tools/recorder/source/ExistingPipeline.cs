@@ -73,9 +73,9 @@ public sealed class ExistingPipeline
     {
         var n=Node(name);
         var fields=new List<Field>{
-            new("next","成功后 / 多候选","按顺序检查。例如先找领取，再找返回；靠前者优先。",["next"],"[]"),
-            new("on_error","失败后 / 异常路线","所有候选超时或本节点动作失败时检查此列表。空数组表示不设恢复路线。",["on_error"],"[]"),
-            new("timeout","等下一组识别的时间","毫秒整数，属于当前节点等待 next 的时间。",["timeout"],"5000"),
+            new("next","下一步","按顺序检查。例如先找领取，再找返回；靠前者优先。",["next"],"[]"),
+            new("on_error","异常处理","等不到下一步或本节点动作失败时检查此列表。空数组表示不设异常处理。",["on_error"],"[]"),
+            new("timeout","等下一组识别的时间","毫秒整数，属于当前节点等待 next 的时间。",["timeout"],"20000"),
             new("post_delay","动作后等待","毫秒整数。",["post_delay"],"0"),
         };
         var rec=Kind(n,"recognition");
@@ -91,6 +91,53 @@ public sealed class ExistingPipeline
         if(Kind(n,"action")=="Click"||Child(n,"target") is not null)
             fields.Add(new("target","点击点或范围","[x, y] / [x, y, 宽, 高]、引用字符串，或 true（识别到的位置）。",v2Act?["action","param","target"]:["target"],"true"));
         return fields.ToArray();
+    }
+
+    public void ReplaceFile(string json)
+    {
+        var content=Encoding.UTF8.GetBytes(json);
+        if(bom>0)content=data.AsSpan(0,bom).ToArray().Concat(content).ToArray();
+        var candidate=new ExistingPipeline(content);
+        if(candidate.NodeNames.Length==0)throw new InvalidDataException("Pipeline 至少需要一个节点。");
+        data=candidate.data;root=candidate.root;bom=candidate.bom;
+    }
+    public string GetNodeJson(string node)=>Raw(Node(node));
+    public void ReplaceNode(string node,string json)
+    {
+        var old=Node(node);
+        using var validation=JsonDocument.Parse(json,Options);
+        if(validation.RootElement.ValueKind!=JsonValueKind.Object)throw new InvalidDataException("节点必须是 JSON 对象。");
+        Apply(old.Start,old.End,Encoding.UTF8.GetBytes(json.Trim()));
+    }
+    public void InsertNode(string name,string json)
+    {
+        if(string.IsNullOrWhiteSpace(name)||name.Length>128||name[0] is '$' or '['||name.Any(char.IsControl)||root.Properties!.ContainsKey(name))
+            throw new InvalidDataException("节点名为空、不合法或已存在。");
+        using var validation=JsonDocument.Parse(json,Options);
+        if(validation.RootElement.ValueKind!=JsonValueKind.Object)throw new InvalidDataException("节点必须是 JSON 对象。");
+        Insert(root,name,Encoding.UTF8.GetBytes(json.Trim()));
+    }
+    public void InsertBeforeCandidate(string node,string route,int order,string name,string json)
+    {
+        if(route is not ("next" or "on_error"))throw new InvalidDataException("不支持该连接类型。");
+        var f=Fields(node).Single(x=>x.Name==route);
+        var current=GetValue(node,f);
+        using var routes=JsonDocument.Parse(current.Value,Options);
+        var list=routes.RootElement.ValueKind==JsonValueKind.Array?routes.RootElement.EnumerateArray().ToArray():[routes.RootElement];
+        if(order<0||order>=list.Length||list[order].ValueKind!=JsonValueKind.String)
+            throw new InvalidDataException("请选择普通目标；特殊跳转请手动编辑。");
+        var target=list[order].GetString()??"";
+        if(target.Length==0||target.StartsWith('['))throw new InvalidDataException("带标记的跳转不会自动插步。");
+        using var inserted=JsonDocument.Parse(json,Options);
+        if(inserted.RootElement.ValueKind!=JsonValueKind.Object)throw new InvalidDataException("新节点必须是 JSON 对象。");
+        var copy=new ExistingPipeline(data);
+        copy.InsertNode(name,json);
+        var next=copy.Fields(name).Single(x=>x.Name=="next");
+        if(copy.GetValue(name,next).Exists)throw new InvalidDataException("自动接线的新节点不能预设下一步。");
+        copy.SetValue(name,next,JsonSerializer.Serialize(new[]{target},Project.Json));
+        var routeJson="["+string.Join(", ",list.Select((v,i)=>i==order?JsonSerializer.Serialize(name,Project.Json):v.GetRawText()))+"]";
+        copy.SetValue(node,f,routeJson);
+        data=copy.data;root=copy.root;bom=copy.bom;
     }
     public (string Value,bool Exists) GetValue(string node,Field f)
     {
@@ -144,7 +191,8 @@ public sealed class ExistingPipeline
         bool All(Func<JsonElement,bool> test)=>value.ValueKind==JsonValueKind.Array&&value.EnumerateArray().All(test);
         bool valid=key switch{
             "next" or "on_error"=>Ref(value)||All(Ref),
-            "timeout" or "post_delay"=>Int(value)&&value.GetInt32()>=0,
+            "timeout"=>Int(value)&&value.GetInt32()>=-1,
+            "post_delay"=>Int(value)&&value.GetInt32()>=0,
             "roi"=>value.ValueKind==JsonValueKind.String||Ranges(value,4),
             "target"=>value.ValueKind is JsonValueKind.True or JsonValueKind.String||Ranges(value,2)||Ranges(value,4),
             "expected" or "template"=>value.ValueKind==JsonValueKind.String||All(x=>x.ValueKind==JsonValueKind.String),
@@ -212,7 +260,7 @@ public sealed class ExistingPipeline
         string Describe(Edge x)=>available.Contains(Target(x.To))?x.To:x.To+"（不在当前文件）";
         static string Join(IEnumerable<string> a){var parts=a.Take(11).ToArray();return parts.Length==0?"无":string.Join(" → ",parts.Take(10))+(parts.Length>10?" → …":"");}
         return "从哪来： "+Join(links.Where(x=>Target(x.To)==focus).Select(x=>x.From+(x.Route=="on_error"?"（失败）":"")))
-            +"\n成功候选（顺序）： "+Join(links.Where(x=>x.From==focus&&x.Route=="next").Select(Describe))
-            +"\n失败候选（顺序）： "+Join(links.Where(x=>x.From==focus&&x.Route=="on_error").Select(Describe));
+            +"\n下一步（检查顺序）： "+Join(links.Where(x=>x.From==focus&&x.Route=="next").Select(Describe))
+            +"\n异常处理（检查顺序）： "+Join(links.Where(x=>x.From==focus&&x.Route=="on_error").Select(Describe));
     }
 }

@@ -20,9 +20,12 @@ public sealed partial class MainWindow:Window
     private readonly RecordGesture gesture=new();
     private readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromMilliseconds(900)};
     private Frame? shown;
+    private Task<Frame>? previewCapture;
+    private bool closed;
     private Bitmap? picture;
     private bool busy,recording,live,changing,dirty,closingWithApproval;
     private int startedCount;
+    private int? recordAfterIndex;
     private Pixel? dragStart;
     private string drawing="roi";
     private Region? checkedBox;
@@ -49,20 +52,32 @@ public sealed partial class MainWindow:Window
         Click("DiscoverButton",()=>ScanAsync());
         Click("PreviewButton",()=>ConnectPreviewAsync(false));
         Click("RecordButton",ToggleRecordAsync);
-        Click("OpenButton",OpenAsync);Click("SaveButton",SaveAsync);Click("ExportButton",ExportAsync);
+        Click("RecordAfterButton",async()=>{if(current is not {} selected||recording)return;if(selected.Success!=-1||selected.NextSteps is {Length:>0})throw new InvalidOperationException("当前步骤使用显式跳转。请在已有任务中明确要插入的位置。");recordAfterIndex=project.Steps.IndexOf(selected)+1;try{await ConnectPreviewAsync(true);}finally{if(!recording)recordAfterIndex=null;}});
+        Click("OpenButton",OpenAsync);Click("SaveButton",async()=>{await TrySaveProjectAsync();});Click("ExportButton",ExportAsync);
+        Click("ClearDraftButton",ConfirmClearDraftAsync);
+        BindHelp("RecordingHintButton","RecordingHint");
+        BindHelp("NextHintButton","NextHint");
+        BindHelp("RecoveryHintButton","RecoveryHint");
+        BindHelp("MarksHintButton","MarksHint");
         Click("ExistingButton",()=>NavigateProjectAsync(false));
-        Click("HelpButton",()=>ShowHelp(false));
-        AddTooltips();
+        Click("HelpButton",()=>ShowHelp(false)); Click("InstallTask",ConfirmRecordedOutput); Click("RunDemo",TestDemo); Click("UndoWritebackButton",UndoWriteback);
+        BuildRecordingMenu();AddTooltips();
         Click("OcrDirectory",PickOcrAsync);Click("FallbackAdb",PickAdbAsync);
-        Click("TryRecognition",TryRecognitionAsync);Click("ReplaceFrame",ReplaceFrameAsync);
+        Click("TryRecognition",TryRecognitionAsync);Click("SuggestTemplate",SuggestTemplateAsync);Click("ReplaceFrame",ReplaceFrameAsync);
         Click("ImportFrame",()=>ImportImageAsync(false));Click("ImportTemplateButton",()=>ImportImageAsync(true));
         Click("AddButton",()=>{Sync();var s=project.Add();dirty=true;Edit(s);Select(s);return Task.CompletedTask;});
-        Click("UpButton",()=>{if(current is {} s){Sync();int i=project.Steps.IndexOf(s);if(i>0){project.Steps.RemoveAt(i);project.Steps.Insert(i-1,s);dirty=true;Refill(s);}}return Task.CompletedTask;});
+        Click("UpButton",()=>MoveStep(-1));Click("DownButton",()=>MoveStep(1));
         Click("DeleteButton",async()=>{if(current is {} s&&await Dialog($"删除「{s.Title}」？","指向它的分支会清除。","删除")){project.Remove(s);dirty=true;Edit(project.Steps.FirstOrDefault());Select(current);}});
-        Click("StartHere",()=>{if(current is {} s){project.Start=s.Id;dirty=true;Note($"入口改为「{s.Title}」。");}return Task.CompletedTask;});
+        Click("StartHere",()=>{if(current is {} s){project.Start=s.Id;dirty=true;RefreshEntryLabel();Note($"入口改为「{s.Title}」。");}return Task.CompletedTask;});
         Click("ClearMarks",()=>{if(current is {} s){if(drawing=="roi")s.Roi=null;else if(drawing=="crop")s.Crop=null;else s.Target=null;checkedBox=null;dirty=true;Marks();}return Task.CompletedTask;});
         Click("PointMode",()=>Mode("point"));Click("RoiMode",()=>Mode("roi"));Click("CropMode",()=>Mode("crop"));
         Get<ComboBox>("Kind").SelectionChanged+=(_,_)=>OnKind();
+        var titleInput=Get<TextBox>("TitleBox");
+        titleInput.TextChanged+=(_,_)=>{
+            if(changing||recording||current is not {} renamed||string.IsNullOrWhiteSpace(titleInput.Text))return;
+            if(renamed.Title!=titleInput.Text.Trim()){renamed.Title=titleInput.Text.Trim();dirty=true;RefreshEntryLabel();}
+        };
+        titleInput.LostFocus+=(_,_)=>{if(!changing&&!recording&&current is {} step)titleInput.Text=step.Title;};
         DeviceList.SelectionChanged+=(_,_)=>{
             if(changing||busy||recording)return;
             live=false;gesture.Clear();
@@ -89,10 +104,7 @@ public sealed partial class MainWindow:Window
             checkedBox=null;Marks();
         };
         SurfaceView.PointerCaptureLost+=(_,_)=>{dragStart=null;SurfaceView.Drag=null;SurfaceView.InvalidateVisual();};
-        timer.Tick+=async (_,_)=>{
-            if(!live||busy||active is null)return;
-            await Run(async()=>{try{await DrawFreshAsync();}catch{live=false;gesture.Clear();throw;}},markBusy:true);
-        };
+        timer.Tick+=async (_,_)=>await RefreshPreviewAsync();
         timer.Start();
         Closing+=async (_,e)=>{
             if(closingWithApproval)return;
@@ -104,8 +116,20 @@ public sealed partial class MainWindow:Window
                 closingWithApproval=true;Close();
             }
         };
-        Closed+=(_,_)=>{timer.Stop();picture?.Dispose();active?.Dispose();};
+        Closed+=async (_,_)=>{
+            closed=true;timer.Stop();picture?.Dispose();
+            if(previewCapture is {} capture){try{await capture;}catch{ /* Closing does not report a missing frame. */ }}
+            active?.Dispose();
+        };
         Refill(null);Edit(null);Update();
+    }
+    private Task MoveStep(int by)
+    {
+        if(current is not {} step)return Task.CompletedTask;
+        var i=project.Steps.IndexOf(step);var target=i+by;
+        if(i<0||target<0||target>=project.Steps.Count)return Task.CompletedTask;
+        Sync();project.Steps.RemoveAt(i);project.Steps.Insert(target,step);
+        dirty=true;Select(step);return Task.CompletedTask;
     }
     private void AddTooltips()
     {
@@ -114,30 +138,29 @@ public sealed partial class MainWindow:Window
             ["Devices"]="只把画面与操作发给当前选中的设备。",
             ["PreviewButton"]="只看实时画面，不会操作游戏，也不会增加步骤。",
             ["RecordButton"]="开始后，在右侧画面点击才会发送操作并保存点击前截图。",
-            ["OpenButton"]="打开之前保存的录制工程，包括截图、标记和路线。",
+            ["OpenButton"]="打开之前保存的录制工程，包括截图、标记和步骤顺序。",
             ["SaveButton"]="保存可继续编辑的录制工程；这不是 MaaFramework 资源包。",
             ["ExportButton"]="检查步骤后导出 Pipeline JSON，以及使用到的模板 PNG。",
             ["ExistingButton"]="从 MBCCtools 任务入口跨文件找节点，定位后只改常用字段并另存副本。",
             ["HelpButton"]="查看按钮说明、资源目录和界面任务配置。",
             ["AddButton"]="在末尾添加一个空白步骤；可以随后导入截图。",
-            ["UpButton"]="把选中的步骤上移。只改变默认顺序，不改变按 ID 指定的路线。",
-            ["DeleteButton"]="删除当前步骤，并移除指向它的路线。",
+            ["UpButton"]="把选中的步骤上移。只改变默认顺序，不改变指定的下一步。",
+            ["DownButton"]="把选中的步骤下移。只改变默认顺序。",
+            ["DeleteButton"]="删除当前步骤，并移除指向它的连接。",
             ["Kind"]="选择文字、图片或不做识别。",
             ["Expected"]="填在当前截图区域里要找的文字。",
             ["ClickAt"]="固定点使用绿点；识别位置随命中框变化；也可以不点击。",
-            ["Success"]="动作成功后的去向。录制草稿默认按列表顺序。",
-            ["ErrorRoute"]="识别超时或动作失败时走此路线。",
             ["PointMode"]="在截图上点击，设置固定点击点（绿点）。",
             ["RoiMode"]="在截图上拖一个蓝框，限制文字或图片的搜索范围。",
             ["CropMode"]="在截图上拖一个黄框，用框内图像作为识别模板。",
             ["ReplaceFrame"]="只从模拟器取一张当前画面，替换当前步骤截图，不发送点击。",
             ["ImportFrame"]="用本地图片作为步骤截图；没有选步骤时会新增。",
             ["ClearMarks"]="只清除当前编辑工具对应的标记。",
-            ["TryRecognition"]="让 MaaFramework 在这张保存的截图上试识别，不点游戏。",
+            ["TryRecognition"]="只测画面识别，不点击设备。",
             ["ImportTemplateButton"]="使用已有的模板图，而不是用黄框裁图。",
             ["StartHere"]="将选中的步骤作为新资源入口后的第一个步骤。",
             ["Scale"]="控制导出坐标和模板使用的分辨率基准。",
-            ["Wait"]="候选识别超时前的等待时间，单位毫秒。",
+            ["Wait"]="识别等待时间。配置多个下一步时，也用于等待这些分支的超时。单位：毫秒。",
             ["Delay"]="当前动作执行成功后等待多久，单位毫秒。",
             ["Threshold"]="找图判定匹配的最低分数，范围 0 到 1。",
             ["OcrDirectory"]="用已有项目的 OCR 模型代替内置模型。",
@@ -145,12 +168,12 @@ public sealed partial class MainWindow:Window
         };
         foreach(var (name,tip) in tips)ToolTip.SetTip(Get<Control>(name),tip);
     }
-    private async Task NavigateProjectAsync(bool choose)
+    private async Task NavigateProjectAsync(bool choose,WorkbenchLaunch? launch=null)
     {
         Sync();
         var hintFile=Path.Combine(MaaDevice.DataDirectory,"project-root.txt");
-        var root=choose?null:ProjectNavigation.Nearby(AppContext.BaseDirectory);
-        if(!choose&&File.Exists(hintFile)){
+        var root=launch?.Root??(choose?null:ProjectNavigation.Nearby(AppContext.BaseDirectory));
+        if(launch is null&&!choose&&File.Exists(hintFile)){
             try{
                 var last=File.ReadAllText(hintFile).Trim();
                 if(ProjectNavigation.LooksLikeRoot(last))root=last;
@@ -160,14 +183,14 @@ public sealed partial class MainWindow:Window
             root=(await StorageProvider.OpenFolderPickerAsync(new(){Title="只需选一次：MBCCtools 项目根目录"})).FirstOrDefault()?.TryGetLocalPath();
             if(root is null)return;
         }
-        Note("正在读取项目任务入口和 Pipeline 路线，不会修改源文件……");
+        Note("正在读取项目任务入口和 Pipeline 步骤，不会修改源文件……");
         var index=await Task.Run(()=>ProjectNavigation.Load(root));
         linkedRoot=index.Root;
         try{Directory.CreateDirectory(MaaDevice.DataDirectory);File.WriteAllText(hintFile,index.Root);}
         catch(IOException){}catch(UnauthorizedAccessException){}
         var term=string.IsNullOrWhiteSpace(current?.Expected)?"":current.Expected.Trim();
         Note($"已读取 {index.FileCount} 个 Pipeline 文件。");
-        await new ProjectNavigatorWindow(index,term,()=>NavigateProjectAsync(true),OpenExistingAsync).ShowDialog(this);
+        await new SingleScreenWorkbench(index,launch?.Entry,()=>NavigateProjectAsync(true),OpenExistingAsync,ShowRecording,CaptureForWorkbench).ShowDialog(this);
     }
     private async Task OpenExistingAsync()
     {
@@ -183,27 +206,17 @@ public sealed partial class MainWindow:Window
     {
         Sync();
         var entry=project.Entry;
-        var pages=new TabControl();
-        ScrollViewer Page(string text)=>new(){
-            Content=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,LineHeight=26},
-            Padding=new Thickness(12,12,12,6)
-        };
-        var use=new TabItem{Header="按钮用法",Content=Page(RecorderHelp.Use)};
-        var resource=new TabItem{Header="怎么放进 MBCCtools",Content=Page(RecorderHelp.ImportGuide(entry,images,linkedRoot))};
-        pages.ItemsSource=new[]{use,resource};
-        pages.SelectedIndex=afterExport?1:0;
-        var footer=new StackPanel{Orientation=Avalonia.Layout.Orientation.Horizontal,Spacing=8,HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Right,Margin=new Thickness(0,10,0,0)};
-        var copy=new Button{Content="复制 interface 任务条目"};var close=new Button{Content="完成"};
-        footer.Children.Add(copy);footer.Children.Add(close);
+        var copy=new Button{Content="复制任务条目"};var close=new Button{Content="完成"};
+        var pages=new TabControl{ItemsSource=new[]{
+            new TabItem{Header="三步上手",Content=WorkbenchGuide.Page(false,copy)},
+            new TabItem{Header="放进 MBCCtools",Content=WorkbenchGuide.Page(true,copy)}
+        },SelectedIndex=afterExport?1:0};
+        var footer=WorkbenchBridge.Row(close);footer.Margin=new Thickness(0,10,0,0);
         var grid=new Grid{RowDefinitions=new RowDefinitions("*,Auto"),Margin=new Thickness(16)};
         grid.Children.Add(pages);Grid.SetRow(footer,1);grid.Children.Add(footer);
-        var win=new Window{Title=afterExport?"资源已导出 · 接下来怎么放":"录制台使用说明",Width=770,Height=635,MinWidth=620,MinHeight=435,WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=grid,ShowInTaskbar=false};
-        close.Click+=(_,_)=>win.Close();
-        copy.Click+=async (_,_)=>{
-            if(win.Clipboard is not {} clipboard)return;
-            try{await clipboard.SetTextAsync(RecorderHelp.TaskSnippet(entry));copy.Content="已复制任务条目";}
-            catch{copy.Content="复制失败，请查看资源放置说明";}
-        };
+        var win=new Window{Title=afterExport?"资源已导出":"录制台 · 图解帮助",Width=800,Height=610,MinWidth=620,MinHeight=410,WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=grid,ShowInTaskbar=false};
+        WorkbenchBridge.Skin(win);close.Classes.Add("PrimaryBtn");copy.Classes.Add("SecondaryBtn");close.Click+=(_,_)=>win.Close();
+        copy.Click+=async (_,_)=>{if(win.Clipboard is {} clipboard){await clipboard.SetTextAsync(RecorderHelp.TaskSnippet(entry));copy.Content="已复制";}};
         await win.ShowDialog(this);
     }
     private void Click(string name,Func<Task> f)=>Get<Button>(name).Click+=async (_,_)=>await Run(f);
@@ -211,7 +224,10 @@ public sealed partial class MainWindow:Window
     {
         if(busy)return;
         if(markBusy){busy=true;Update();}
-        try{await step();}
+        try{
+            if(previewCapture is {} capture){try{await capture;}catch{ /* The foreground action can retry. */ }}
+            await step();
+        }
         catch(Exception e){Note(e switch{
             DllNotFoundException=> "MaaFramework 本机组件没有加载。请完整解压；若仍失败，请检查 Windows VC++ x64 运行库。",
             BadImageFormatException=> "原生组件架构不匹配。这个包只支持 Windows x64。",
@@ -220,6 +236,7 @@ public sealed partial class MainWindow:Window
     }
     private void Update()
     {
+        RefreshRecordingPrimary();
         Get<Button>("RecordButton").Content=recording?"停止录制":"开始录制";
         var editing=!busy&&!recording;
         var hasStep=current is not null;
@@ -228,19 +245,30 @@ public sealed partial class MainWindow:Window
             Get<Button>(n).IsEnabled=editing;
         Get<Button>("HelpButton").IsEnabled=!busy;
         Get<Button>("ExportButton").IsEnabled=editing&&project.Steps.Count>0;
-        Get<Button>("UpButton").IsEnabled=editing&&current is {} selected&&project.Steps.IndexOf(selected)>0;
+        Get<Button>("ClearDraftButton").IsEnabled=editing&&project.Steps.Count>0;
+        int position=current is {} selected?project.Steps.IndexOf(selected):-1;
+        Get<Button>("UpButton").IsEnabled=editing&&position>0;
+        Get<Button>("DownButton").IsEnabled=editing&&position>=0&&position<project.Steps.Count-1;
+        Get<TextBlock>("EmptySteps").IsVisible=project.Steps.Count==0;
+        Get<TextBlock>("EmptyEditor").IsVisible=!hasStep;
+        Get<StackPanel>("Editor").IsVisible=hasStep;
+        Get<TextBlock>("EntryLabel").IsVisible=hasStep;
+        Get<Button>("StartHere").IsVisible=hasStep;
+        Get<WrapPanel>("MarkLegend").IsVisible=hasShot;
         foreach(var n in new[]{"DeleteButton","ReplaceFrame","ImportTemplateButton","StartHere"})
             Get<Button>(n).IsEnabled=editing&&hasStep;
         foreach(var n in new[]{"PointMode","RoiMode","CropMode","ClearMarks"})
             Get<Button>(n).IsEnabled=editing&&hasShot;
         Get<Button>("TryRecognition").IsEnabled=editing&&hasShot&&current?.Kind is "OCR" or "TemplateMatch";
+        Get<Button>("SuggestTemplate").IsEnabled=editing&&hasShot&&current?.Target is not null;
         Get<Button>("RecordButton").IsEnabled=!busy;DeviceList.IsEnabled=editing;
         StepList.IsEnabled=editing;
         Get<StackPanel>("Editor").IsEnabled=hasStep&&editing;
         Get<Expander>("Advanced").IsEnabled=editing;
-        Get<TextBlock>("StepCountLabel").Text=recording?$"{project.Steps.Count} 步 · 本次已录 {project.Steps.Count-startedCount}":$"{project.Steps.Count} 步 · 成功默认走下一步";
-        Get<TextBlock>("ModeLabel").Text=recording?"录制中 · 点右侧会操作模拟器":live?"仅预览 · 不发送点击":"编辑 · 不发送点击";
-        Get<TextBlock>("FrameModeLabel").Text=recording?"直接点游戏画面；画面刷新后再点下一步。":live?"这是实时画面，点击不会操作设备。":"选择左栏步骤，在此查看或调整截图标记。";
+        RefreshEntryLabel(); Get<Button>("InstallTask").Content=insertion is null?"登记到 MBCCtools":"预览接入已有任务"; Get<Button>("InstallTask").IsEnabled=!busy&&!recording&&project.Steps.Count>0; Get<Button>("RunDemo").IsEnabled=!busy&&!recording&&project.Steps.Count>0; Get<Button>("RecordAfterButton").IsEnabled=!busy&&!recording&&current is not null; Get<Button>("UndoWritebackButton").IsEnabled=!busy&&!recording;
+        Get<TextBlock>("StepCountLabel").Text=recording?$"{project.Steps.Count} 步 · 本次已录 {project.Steps.Count-startedCount}":$"{project.Steps.Count} 步";
+        Get<TextBlock>("ModeLabel").Text=recording?"录制中 · 点击右侧画面会操作游戏":live?"仅预览 · 不发送点击":"编辑 · 不发送点击";
+        Get<TextBlock>("FrameModeLabel").Text=recording?"直接点游戏画面；画面刷新后再点下一步。":live?"实时预览不显示标记。停录后选一步，即可标记截图。":hasShot?"在截图上标记，不点击设备。":"选一个带截图的步骤即可标记。";
         RefreshToolSelection();
     }
     private void RefreshToolSelection()
@@ -281,6 +309,25 @@ public sealed partial class MainWindow:Window
         if(start){recording=true;startedCount=project.Steps.Count;Marks();Note("正在录制。直接在右侧游戏画面单击；左栏会立即添加步骤。");}
         else Note("已连接。核对右侧是要录的游戏后，再点「开始录制」。");
     }
+    private async Task RefreshPreviewAsync()
+    {
+        if(!live||busy||closed||previewCapture is not null||active is not {} device)return;
+        var capture=Task.Run(device.Capture);previewCapture=capture;
+        try{
+            var fresh=await capture;
+            if(closed||busy||!live||!ReferenceEquals(active,device))return;
+            Present(fresh);gesture.SetPreview(fresh);
+        }catch(Exception e){
+            if(closed||busy||!live||!ReferenceEquals(active,device))return;
+            // Leave the last frame visible, but disallow recording it. The next tick can recover.
+            gesture.Clear();
+            if(++previewFailures==1)Note("暂时没有新画面，正在重试。上次画面不会用于录制："+e.Message);
+        }finally{previewCapture=null;}
+        if(live&&!busy&&!closed&&gesture.Ready&&previewFailures>0){
+            previewFailures=0;Note(recording?"画面已恢复，可以继续录制。":"画面已恢复。");
+        }
+    }
+    private int previewFailures;
     private async Task DrawFreshAsync()
     {
         if(active is not {} one)return;
@@ -291,7 +338,7 @@ public sealed partial class MainWindow:Window
     private async Task ToggleRecordAsync()
     {
         if(recording){
-            recording=false;live=false;gesture.Clear();
+            recording=false;recordAfterIndex=null;live=false;gesture.Clear();
             var n=project.Steps.Count-startedCount;
             Select(current);
             Note($"本次录入 {n} 步。"+(n==0?"请在录制台右侧游戏截图上点，不是在 MuMu 原窗口点。":"选择左栏一步即可编辑。"));
@@ -312,6 +359,7 @@ public sealed partial class MainWindow:Window
             }
             Note("正在发送点击，请等画面更新……");
             var step=await Task.Run(()=>gesture.Apply(project,frame,p,device));
+            if(recordAfterIndex is {} n){project.Steps.RemoveAt(project.Steps.Count-1);project.Steps.Insert(n,step);recordAfterIndex=n+1;}
             current=step;dirty=true;Refill(step);
             await Task.Delay(360);
             try{await DrawFreshAsync();Note($"本次已录 {project.Steps.Count-startedCount} 步。");}
@@ -321,13 +369,16 @@ public sealed partial class MainWindow:Window
         if(live){live=false;gesture.Clear();Edit(current);Note("已退出实时预览。选择左栏步骤来编辑，不会点游戏。");return;}
         if(current is not {} s||s.Shot is null){Note("选择一个带截图的步骤后再画标记。");return;}
         checkedBox=null;
-        if(drawing=="point"){s.Target=p;dirty=true;Marks();return;}
+        if(drawing=="point"){s.Target=p;dirty=true;Marks();Update();return;}
         dragStart=p;e.Pointer.Capture(SurfaceView);
     }
     private Task Mode(string name){drawing=name;RefreshToolSelection();Feedback(name switch{"point"=>"点截图修改点击位置。","roi"=>"在截图上拖出识别范围。",_=>"在截图上框出模板图片。"});return Task.CompletedTask;}
     private void Present(Frame? f)
     {
         if(ReferenceEquals(shown,f)){Marks();return;}
+        if(f is not null&&shown is {} previous&&previous.W==f.W&&previous.H==f.H&&previous.Png.AsSpan().SequenceEqual(f.Png)){
+            shown=f;SurfaceView.Frame=f;return;
+        }
         Bitmap? next=null;
         if(f is not null){using var stream=new MemoryStream(f.Png,false);next=new Bitmap(stream);}
         var old=picture;picture=next;shown=f;
@@ -339,6 +390,7 @@ public sealed partial class MainWindow:Window
     {
         var s=recording||live?null:current;
         SurfaceView.Target=s?.Target;SurfaceView.Roi=s?.Roi;SurfaceView.Crop=s?.Crop;SurfaceView.Match=s is null?null:checkedBox;
+        Get<TextBlock>("MatchLegend").IsVisible=s is not null&&checkedBox is not null;
         SurfaceView.InvalidateVisual();
     }
     private void Refill(Step? s)
@@ -350,16 +402,14 @@ public sealed partial class MainWindow:Window
     private void Select(Step? s){Refill(s);Edit(s);}
     private void Edit(Step? s)
     {
-        current=s;checkedBox=null;live=false;SurfaceView.Drag=null;dragStart=null;
+        current=s;checkedBox=null;Get<Border>("RecognitionNotice").IsVisible=false;live=false;SurfaceView.Drag=null;dragStart=null;
         changing=true;
         try{
             Get<TextBox>("TitleBox").Text=s?.Title??"";
             Get<TextBox>("Expected").Text=s?.Expected??"";
             SetChoices("Kind",[new("DirectHit","不识别"),new("OCR","识别文字"),new("TemplateMatch","匹配图片")],s?.Kind??"DirectHit");
-            SetChoices("ClickAt",[new("fixed","录下的固定点"),new("recognition","识别到的位置"),new("none","不点击")],s?.ClickAt??"fixed");
-            var choices=project.Steps.Select(n=>new Choice<int>(n.Id,n.Label)).ToArray();
-            SetChoices("Success",[new(-1,"列表下一步"),new(0,"结束"),..choices],s?.Success??-1);
-            SetChoices("ErrorRoute",[new(0,"停止本流程"),..choices],s?.Error??0);
+            SetChoices("ClickAt",[new("fixed","录下的固定点"),new("recognition","识别到的位置"),new("none","不执行动作")],s?.ClickAt??"fixed");
+            RefreshDraftRoutes();
             Get<NumericUpDown>("Wait").Value=s?.Wait??5000;
             Get<NumericUpDown>("Delay").Value=s?.Delay??500;
             Get<NumericUpDown>("Threshold").Value=(decimal)(s?.Threshold??.8);
@@ -383,10 +433,10 @@ public sealed partial class MainWindow:Window
         if(current is not {} s)return;
         var title=Get<TextBox>("TitleBox").Text?.Trim()??s.Title;if(title.Length==0)title=s.Title;
         var expected=Get<TextBox>("Expected").Text?.Trim()??"";
-        var at=Value("ClickAt","fixed");var success=Value("Success",-1);var fail=Value("ErrorRoute",0);
+        var at=Value("ClickAt","fixed");
         var wait=Int("Wait",5000);var delay=Int("Delay",500);var threshold=(double)(Get<NumericUpDown>("Threshold").Value??.8m);
-        dirty|=s.Title!=title||s.Expected!=expected||s.ClickAt!=at||s.Success!=success||s.Error!=fail||s.Wait!=wait||s.Delay!=delay||s.Threshold!=threshold;
-        s.Title=title;s.Expected=expected;s.ClickAt=at;s.Success=success;s.Error=fail;s.Wait=wait;s.Delay=delay;s.Threshold=threshold;
+        dirty|=s.Title!=title||s.Expected!=expected||s.ClickAt!=at||s.Wait!=wait||s.Delay!=delay||s.Threshold!=threshold;
+        s.Title=title;s.Expected=expected;s.ClickAt=at;s.Wait=wait;s.Delay=delay;s.Threshold=threshold;
     }
     private int Int(string n,int fallback)=>(int)(Get<NumericUpDown>(n).Value??fallback);
     private void SetChoices<T>(string n,Choice<T>[] c,T choice)
@@ -423,7 +473,9 @@ public sealed partial class MainWindow:Window
         Sync();if(current is not {} s)throw new InvalidOperationException("请选择要试识别的步骤。");
         Note("MaaFramework 正在检查保存的截图，不操作模拟器……");
         var r=await Task.Run(()=>PreviewRecognition.Check(project,s,modelDirectory));
-        checkedBox=r.Box;Marks();Feedback(r.Found?"MaaFramework：已在这张截图命中。":"MaaFramework：这张截图未命中。");Note("试识别结束，没有发送设备点击。");
+        checkedBox=r.Box;Marks();
+        Get<TextBlock>("RecognitionStatus").Text=(r.Found?(s.Kind=="OCR"?$"命中：{r.Text??s.Expected}":"命中：模板图片"):"未命中这张截图")+" · 未执行动作";
+        Get<Border>("RecognitionNotice").IsVisible=true;Note("试识别结束，没有发送设备点击。");
     }
     private async Task PickOcrAsync()
     {
@@ -448,22 +500,26 @@ public sealed partial class MainWindow:Window
         if(dirty&&!await Dialog("替换当前工程？","尚未保存的步骤会丢失。","打开其他工程"))return;
         var f=(await StorageProvider.OpenFilePickerAsync(new(){Title="打开工程",FileTypeFilter=[Json]})).FirstOrDefault();
         if(f is null)return;
-        await using var s=await f.OpenReadAsync();var next=await Project.LoadAsync(s);
+        await using var s=await f.OpenReadAsync();await LoadDraft(s);
+    }
+    internal async Task LoadDraft(Stream s)
+    {
+        var next=await Project.LoadAsync(s);
         project=next;dirty=false;
         Get<TextBox>("Entry").Text=project.Entry;Get<NumericUpDown>("Pixels").Value=project.Pixels;
         SetChoices("Scale",[new("short","短边 720（默认）"),new("raw","截图原始像素"),new("custom","自定义短边"),new("long","自定义长边")],project.Scale);
         Select(project.Steps.FirstOrDefault());Note($"已打开 {project.Steps.Count} 步。");
     }
-    private async Task SaveAsync()
+    private async Task<bool> TrySaveProjectAsync()
     {
         Sync();
         var f=await StorageProvider.SaveFilePickerAsync(new(){Title="保存工程",SuggestedFileName="MAA-project",DefaultExtension="json",FileTypeChoices=[Json],ShowOverwritePrompt=true});
-        if(f is null)return;
+        if(f is null)return false;
         await WriteAtomic(f,async stream=>{
             await JsonSerializer.SerializeAsync(stream,project,Project.Json);
             if(stream.Length>Project.MaxProjectBytes)throw new InvalidDataException("工程超过 200 MiB，请分段保存。");
         });
-        dirty=false;Note("已保存工程（包括截图与标记）。");
+        dirty=false;Note("录制工程已保存。");return true;
     }
     private async Task ExportAsync()
     {
@@ -497,8 +553,8 @@ public sealed partial class MainWindow:Window
         var description=new ScrollViewer{Content=new TextBlock{Text=content,TextWrapping=Avalonia.Media.TextWrapping.Wrap},Margin=new Thickness(0,10)};
         grid.Children.Add(heading);grid.Children.Add(description);Grid.SetRow(description,1);grid.Children.Add(actions);Grid.SetRow(actions,2);
         var win=new Window{Title=title,Width=510,Height=270,MinHeight=210,WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=grid,ShowInTaskbar=false};
-        var no=new Button{Content=affirmative is null?"知道了":"取消"};no.Click+=(_,_)=>win.Close(false);actions.Children.Add(no);
-        if(affirmative is not null){var yes=new Button{Content=affirmative};yes.Classes.Add("primary");yes.Click+=(_,_)=>win.Close(true);actions.Children.Add(yes);}
+        WorkbenchBridge.Skin(win);var no=WorkbenchBridge.ActionButton(affirmative is null?"知道了":"取消",affirmative is null);no.Click+=(_,_)=>win.Close(false);actions.Children.Add(no);
+        if(affirmative is not null){var yes=WorkbenchBridge.ActionButton(affirmative,true);yes.Click+=(_,_)=>win.Close(true);actions.Children.Add(yes);}
         return win.ShowDialog<bool>(this);
     }
 }

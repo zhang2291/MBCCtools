@@ -53,16 +53,22 @@ public sealed class MaaDevice : IRecorderDevice
     }
     public Frame Capture()
     {
-        if(controller.Screencap().Wait()!=MaaJobStatus.Succeeded||!controller.GetCachedImage(image)||!image.TryGetEncodedData(out byte[]? png))
+        if(controller.Screencap().Wait()!=MaaJobStatus.Succeeded||ReadCachedFrame(controller,image,true) is not {} result)
             throw new IOException("没有拿到新的 Maa 截图。上次画面不会用于录制。");
-        var result=new Frame(png,image.Width,image.Height);
-        return result.Valid?result:ImageCodec.FromBytes(png);
+        return result;
+    }
+    internal static Frame? ReadCachedFrame(MaaController ctrl,MaaImageBuffer buffer,bool normalize=false)
+    {
+        if(!ctrl.GetCachedImage(buffer)||!buffer.TryGetEncodedData(out byte[]? png)||png is null)return null;
+        var result=new Frame(png,buffer.Width,buffer.Height);
+        return result.Valid?result:normalize?ImageCodec.FromBytes(png):null;
     }
     public void Click(Pixel p)
     {
         if(controller.Click(p.X,p.Y).Wait()!=MaaJobStatus.Succeeded)
             throw new IOException("MaaFramework 没确认这次点击。本次未加入步骤。");
     }
+    internal string TestRun(string assets,string entry,CancellationToken ct,Action<string,bool>? trace=null,Action<Frame>? preview=null)=>DemoRun.Perform(controller,assets,entry,ct,trace,preview);
     public void Dispose(){image.Dispose();controller.Dispose();}
 }
 public sealed class RecordGesture
@@ -137,8 +143,8 @@ public static class ImageCodec
         return Encode(dst);
     }
 }
-public sealed record RecognitionResult(bool Found,Region? Box,string Detail);
-internal sealed class StaticImageController(byte[] png):IMaaCustomController
+public sealed record RecognitionResult(bool Found,Region? Box,string Detail,string? Text=null);
+internal sealed class StaticImageController(byte[] png,bool simulateClicks=false):IMaaCustomController
 {
     public string Name {get;set;}="MBCCtools offline screenshot";
     public bool Connect()=>true;
@@ -148,7 +154,8 @@ internal sealed class StaticImageController(byte[] png):IMaaCustomController
     public bool StartApp(string intent)=>false;
     public bool StopApp(string intent)=>false;
     public bool Screencap(IMaaImageBuffer buffer)=>buffer.TrySetEncodedData(png);
-    public bool Click(int x,int y)=>false;
+    public int SimulatedClicks {get;private set;}
+    public bool Click(int x,int y){if(!simulateClicks)return false;SimulatedClicks++;return true;}
     public bool Swipe(int x1,int y1,int x2,int y2,int duration)=>false;
     public bool TouchDown(int contact,int x,int y,int pressure)=>false;
     public bool TouchMove(int contact,int x,int y,int pressure)=>false;
@@ -166,6 +173,14 @@ internal sealed class StaticImageController(byte[] png):IMaaCustomController
 }
 public static class PreviewRecognition
 {
+    private static string? OcrText(string? detail)
+    {
+        try{
+            if(string.IsNullOrWhiteSpace(detail))return null; using var json=JsonDocument.Parse(detail);
+            return json.RootElement.TryGetProperty("best",out var best)&&best.ValueKind==JsonValueKind.Object&&
+                best.TryGetProperty("text",out var txt)&&txt.ValueKind==JsonValueKind.String?txt.GetString():null;
+        }catch(JsonException){return null;}
+    }
     public static RecognitionResult Check(Project p,Step step,string? modelDirectory=null)
     {
         MaaDevice.Init();
@@ -211,9 +226,9 @@ public static class PreviewRecognition
             {
                 var orig=new Region((int)Math.Floor((double)x*frame.W/d.W),(int)Math.Floor((double)y*frame.H/d.H),
                     Math.Max(1,(int)Math.Ceiling((double)w*frame.W/d.W)),Math.Max(1,(int)Math.Ceiling((double)h*frame.H/d.H)));
-                return new(true,orig,"已命中");
+                return new(true,orig,"已命中",OcrText(info.Detail));
             }
-            return new(true,null,"已命中");
+            return new(true,null,"已命中",OcrText(info.Detail));
         }finally{try{Directory.Delete(tmp,true);}catch(IOException){}catch(UnauthorizedAccessException){}}
     }
 }

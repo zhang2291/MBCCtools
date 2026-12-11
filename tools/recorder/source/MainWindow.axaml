@@ -1,98 +1,169 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:MBCCtools.Recorder"
-        x:Class="MBCCtools.Recorder.MainWindow" Title="MBCCtools 录制台 · 1.1" Width="1460" Height="860" MinWidth="950" MinHeight="560"
-        Background="#F5F6FB" Foreground="#222039" WindowStartupLocation="CenterScreen">
- <Grid Margin="22" RowDefinitions="Auto,*">
-  <StackPanel Spacing="9" Margin="0,0,0,14">
-   <TextBlock Text="MBCCtools 录制台" FontSize="30" FontWeight="Bold"/>
-   <TextBlock Text="独立 Windows 版 · MaaFramework 发现设备、截图与点击 · 在右侧游戏画面操作，无需校准" Classes="hint"/>
-   <WrapPanel Name="HeaderToolbar" Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
-    <Button Name="DiscoverButton" Content="查找模拟器"/>
-    <ComboBox Name="Devices" Width="205" PlaceholderText="选择模拟器" />
-    <Button Name="PreviewButton" Content="仅预览"/>
-    <Button Name="RecordButton" Classes="primary" Content="开始录制"/>
-    <Button Name="OpenButton" Content="打开录制工程"/>
-    <Button Name="SaveButton" Content="保存录制工程"/>
-    <Button Name="ExportButton" Content="导出资源 ZIP"/>
-    <Button Name="ExistingButton" Content="在项目找步骤"/>
-    <Button Name="HelpButton" Content="使用说明"/>
-   </WrapPanel>
-   <Border Background="#ECE8FA" CornerRadius="8" Padding="10,7">
-    <StackPanel Spacing="3">
-     <TextBlock Name="ModeLabel" Foreground="#44318F" FontWeight="SemiBold" Text="编辑 · 不发送点击"/>
-     <TextBlock Name="Status" Classes="hint" Text="请打开 MuMu；工具通过 MaaFramework 查找，不要求把 ADB 加入 PATH。"/>
+        x:Class="MBCCtools.Recorder.MainWindow" Title="MBCCtools 工作台 · 1.10" Width="1360" Height="800" MinWidth="1100" MinHeight="670"
+        Background="{DynamicResource WbCanvasBg}" Foreground="{DynamicResource WbTextPrimary}" WindowStartupLocation="CenterScreen">
+ <Window.Styles>
+  <Style Selector="Border.UsageHint">
+   <Setter Property="Background" Value="#EAF2FD"/>
+   <Setter Property="Padding" Value="8,6"/>
+   <Setter Property="CornerRadius" Value="6"/>
+  </Style>
+ </Window.Styles>
+ <Grid RowDefinitions="Auto,Auto,*">
+  <Border Classes="TopBar">
+   <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
+    <StackPanel Spacing="3" VerticalAlignment="Center" Margin="0,0,14,0">
+     <StackPanel Orientation="Horizontal" Spacing="7">
+      <TextBlock Name="RecordingTitle" Text="录制新任务" Classes="PageTitle" VerticalAlignment="Center"/>
+      <Button Name="RecordingHintButton" Content="?" Classes="SecondaryBtn" Padding="7,2" VerticalAlignment="Center"
+              AutomationProperties.Name="录制与保存提示" ToolTip.Tip="录制与保存提示"/>
+     </StackPanel>
+     <TextBlock Name="RecordingPurpose" Text="保存或打开草稿不会修改 MBCCtools。" Classes="MutedText" TextWrapping="Wrap"/>
     </StackPanel>
-   </Border>
-  </StackPanel>
-  <Grid Grid.Row="1" ColumnDefinitions="218,8,300,8,*">
-   <Border Classes="card">
+    <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" ItemSpacing="7" LineSpacing="5" Margin="0,8,0,0">
+     <Button Name="OpenButton" Content="打开录制工程" Classes="SecondaryBtn"/>
+     <Button Name="SaveButton" Content="保存草稿" Classes="SecondaryBtn"/>
+     <Button Name="RecordButton" Content="开始录制" Classes="PrimaryBtn"/>
+     <Button Name="RunDemo" Content="在模拟器试跑" Classes="SecondaryBtn" ToolTip.Tip="从选中步骤真实操作模拟器；确认后才会运行，不写入正式任务"/>
+     <Button Name="InstallTask" Content="登记到 MBCCtools" Classes="SecondaryBtn"/>
+     <Button Name="ExistingButton" Content="返回已有任务" Classes="SecondaryBtn"/>
+     <Button Name="RecordingMore" Content="···" Classes="SecondaryBtn" ToolTip.Tip="导出与帮助"/>
+    </WrapPanel>
+    <Panel IsVisible="False" IsHitTestVisible="False">
+     <Button Name="RecordAfterButton" Content="补录当前草稿"/>
+     <Button Name="ExportButton" Content="导出资源 ZIP"/><Button Name="UndoWritebackButton" Content="撤销写回"/><Button Name="HelpButton" Content="图解帮助"/>
+    </Panel>
+   </Grid>
+  </Border>
+  <Border Grid.Row="1" Classes="StatusBar">
+   <Grid ColumnDefinitions="Auto,*" Margin="1,3">
+    <WrapPanel ItemSpacing="7" LineSpacing="5" VerticalAlignment="Center">
+     <Button Name="DiscoverButton" Content="连接模拟器" Classes="SecondaryBtn"/>
+     <ComboBox Name="Devices" Width="205" PlaceholderText="选择模拟器" />
+     <Button Name="PreviewButton" Content="仅预览" Classes="SecondaryBtn"/>
+    </WrapPanel>
+    <StackPanel Grid.Column="1" Spacing="2" Margin="12,0,0,0" VerticalAlignment="Center">
+     <TextBlock Name="ModeLabel" Classes="SectionTitle" Text="编辑 · 不发送点击"/>
+     <TextBlock Name="Status" Classes="MutedText" TextWrapping="Wrap" Text="连接模拟器，或打开录制工程继续编辑。"/>
+     <Border Name="RecordingHint" IsVisible="False" Classes="UsageHint">
+      <TextBlock Text="录制时只点右侧游戏画面。停录后选步骤修改；想下次接着改，点顶栏「保存草稿」，之后用「打开录制工程」。" TextWrapping="Wrap"/>
+     </Border>
+    </StackPanel>
+   </Grid>
+  </Border>
+  <Grid Grid.Row="2" ColumnDefinitions="207,8,302,8,*" Margin="14,10,14,12">
+   <Border Classes="WorkbenchCard">
     <Grid RowDefinitions="Auto,*,Auto">
      <StackPanel Spacing="4" Margin="0,0,0,10">
-      <TextBlock Text="录制步骤" Classes="h2"/>
-      <TextBlock Name="StepCountLabel" Text="0 步 · 停止录制后可以编辑" Classes="hint"/>
+      <Grid ColumnDefinitions="*,Auto">
+       <TextBlock Text="录制步骤" Classes="PageTitle" VerticalAlignment="Center"/>
+       <Button Grid.Column="1" Name="ClearDraftButton" Content="清空草稿" Classes="SecondaryBtn" Padding="6,3"
+               ToolTip.Tip="只清空当前窗口里的草稿，不删除已保存的工程或已登记的任务"/>
+      </Grid>
+      <TextBlock Name="StepCountLabel" Text="0 步" Classes="MutedText"/>
      </StackPanel>
-     <ListBox Name="Steps" Grid.Row="1" SelectionMode="Single">
+     <ListBox Name="Steps" Grid.Row="1" SelectionMode="Single" Classes="StepList">
       <ListBox.ItemTemplate>
        <DataTemplate>
-        <StackPanel Spacing="3" Margin="0,4">
+        <StackPanel Spacing="3" Margin="0,2">
          <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-         <TextBlock Text="{Binding Summary}" Classes="hint" FontSize="12"/>
+         <TextBlock Text="{Binding Summary}" Classes="MutedText" TextWrapping="Wrap"/>
         </StackPanel>
        </DataTemplate>
       </ListBox.ItemTemplate>
      </ListBox>
-     <WrapPanel Grid.Row="2" ItemSpacing="5" LineSpacing="5" Margin="0,12,0,0">
-      <Button Name="AddButton" Content="＋ 添加"/><Button Name="UpButton" Content="上移"/><Button Name="DeleteButton" Content="删除"/>
+     <TextBlock Grid.Row="1" Name="EmptySteps" Classes="MutedText" Text="可打开已有录制工程，或点「开始录制」后操作右侧画面。" TextWrapping="Wrap" IsHitTestVisible="False" Margin="3,12"/>
+     <WrapPanel Grid.Row="2" ItemSpacing="5" LineSpacing="5" Margin="0,10,0,0">
+      <Button Name="AddButton" Content="＋ 添加" Classes="SecondaryBtn"/>
+      <Button Name="UpButton" Content="↑" Classes="SecondaryBtn" Padding="7,4" />
+      <Button Name="DownButton" Content="↓" Classes="SecondaryBtn" Padding="7,4"/>
+      <Button Name="DeleteButton" Content="×" Classes="GhostIconBtn" />
      </WrapPanel>
     </Grid>
    </Border>
    <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Width="8" Background="Transparent"/>
-   <Border Classes="card" Grid.Column="2">
-    <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Spacing="8">
-     <TextBlock Text="当前步骤" Classes="h2"/>
-     <StackPanel Name="Editor" Spacing="7">
-      <TextBlock Text="步骤名称"/><TextBox Name="TitleBox" MaxLength="100"/>
-      <TextBlock Text="识别方式"/><ComboBox Name="Kind" HorizontalAlignment="Stretch"/>
-      <StackPanel Name="TextOptions" Spacing="5"><TextBlock Text="匹配文字"/><TextBox Name="Expected" MaxLength="300"/></StackPanel>
-      <StackPanel Name="TemplateOptions" Spacing="5"><TextBlock Text="模板图片"/><Button Name="ImportTemplateButton" Content="导入已有模板"/></StackPanel>
-      <TextBlock Text="点击位置"/><ComboBox Name="ClickAt" HorizontalAlignment="Stretch"/>
-      <TextBlock Text="成功后"/><ComboBox Name="Success" HorizontalAlignment="Stretch"/>
-      <TextBlock Text="超时或动作失败后"/><ComboBox Name="ErrorRoute" HorizontalAlignment="Stretch"/>
-      <TextBlock Text="等到超时仍没找到，或动作执行失败，会检查失败路线。" Classes="hint" FontSize="12"/>
+   <Border Classes="WorkbenchCard" Grid.Column="2">
+    <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Spacing="9" Margin="0,0,12,0">
+     <TextBlock Text="这一步做什么" Classes="PageTitle"/>
+     <TextBlock Name="EmptyEditor" Text="请先录制或选择一个步骤" Classes="MutedText" Margin="0,20" TextAlignment="Center"/>
+     <StackPanel Name="Editor" Spacing="6">
+      <TextBlock Text="步骤名称" Classes="MutedText"/><TextBox Name="TitleBox" MaxLength="100"/>
+      <TextBlock Text="识别方式" Classes="MutedText"/><ComboBox Name="Kind" HorizontalAlignment="Stretch"/>
+      <StackPanel Name="TextOptions" Spacing="5"><TextBlock Text="匹配文字" Classes="MutedText"/><TextBox Name="Expected" MaxLength="300"/></StackPanel>
+      <StackPanel Name="TemplateOptions" Spacing="5"><TextBlock Text="模板图片" Classes="MutedText"/><Button Name="ImportTemplateButton" Content="导入模板" Classes="SecondaryBtn"/></StackPanel>
+      <TextBlock Text="执行动作 · 点击位置" Classes="MutedText"/><ComboBox Name="ClickAt" HorizontalAlignment="Stretch"/>
+      <Separator/>
+      <StackPanel Orientation="Horizontal" Spacing="6">
+       <TextBlock Text="下一步" Classes="SectionTitle" VerticalAlignment="Center"/>
+       <Button Name="NextHintButton" Content="?" Classes="SecondaryBtn" Padding="7,2"
+               AutomationProperties.Name="下一步怎么设置" ToolTip.Tip="下一步怎么设置"/>
+      </StackPanel>
+      <Border Name="NextHint" IsVisible="False" Classes="UsageHint">
+       <TextBlock Text="例：可能出现「公告」或「首页」，把两步都加进来。按顺序检查，只执行先识别到的那一步。「不识别」的步骤放最后兜底。" TextWrapping="Wrap"/>
+      </Border>
+      <StackPanel Name="SuccessChoices" Spacing="5"/>
+      <StackPanel Orientation="Horizontal" Spacing="6">
+       <TextBlock Text="异常处理" Classes="SectionTitle" VerticalAlignment="Center"/>
+       <Button Name="RecoveryHintButton" Content="?" Classes="SecondaryBtn" Padding="7,2"
+               AutomationProperties.Name="异常处理怎么设置" ToolTip.Tip="异常处理怎么设置"/>
+      </StackPanel>
+      <Border Name="RecoveryHint" IsVisible="False" Classes="UsageHint">
+       <TextBlock Text="等不到下一步或动作失败时，尝试这里的补救步骤。例：点「添加补救步骤」选「关弹窗」，再把「关弹窗」的下一步设成「重新登录」。" TextWrapping="Wrap"/>
+      </Border>
+      <StackPanel Name="RecoveryChoices" Spacing="5"/>
      </StackPanel>
-     <Expander Header="高级：入口、等待和设备选项" Name="Advanced">
+     <TextBlock Name="EntryLabel" Text="任务入口" Classes="MutedText"/>
+     <Button Name="StartHere" Content="设为任务入口" Classes="SecondaryBtn"/>
+     <Expander Header="高级设置" Name="Advanced">
       <StackPanel Spacing="7">
-       <TextBlock Text="入口 ID"/><TextBox Name="Entry" MaxLength="64"/>
-       <Button Name="StartHere" Content="把当前步骤设为入口"/>
-       <TextBlock Text="导出坐标基准"/><ComboBox Name="Scale" HorizontalAlignment="Stretch"/>
+       <TextBlock Text="入口 ID" Classes="MutedText"/><TextBox Name="Entry" MaxLength="64"/>
+       <TextBlock Text="导出坐标基准" Classes="MutedText"/><ComboBox Name="Scale" HorizontalAlignment="Stretch"/>
        <NumericUpDown Name="Pixels" Minimum="1" Maximum="8192" Value="720" Increment="10"/>
-       <TextBlock Text="识别等待（毫秒）"/><NumericUpDown Name="Wait" Minimum="1" Maximum="120000" Value="5000" Increment="500"/>
-       <TextBlock Text="动作后等待（毫秒）"/><NumericUpDown Name="Delay" Minimum="0" Maximum="120000" Value="500" Increment="100"/>
-       <TextBlock Text="图片匹配阈值"/><NumericUpDown Name="Threshold" Minimum="0" Maximum="1" Value="0.8" Increment="0.05" FormatString="0.00"/>
-       <Button Name="OcrDirectory" Content="选择 MBCCtools OCR 模型目录"/>
-       <Button Name="FallbackAdb" Content="用已有 ADB 查找（备选）"/>
+       <TextBlock Text="识别等待 / 多分支超时（毫秒）" Classes="MutedText"/><NumericUpDown Name="Wait" Minimum="1" Maximum="120000" Value="5000" Increment="500"/>
+       <TextBlock Text="动作后等待（毫秒）" Classes="MutedText"/><NumericUpDown Name="Delay" Minimum="0" Maximum="120000" Value="500" Increment="100"/>
+       <TextBlock Text="模板匹配阈值" Classes="MutedText"/><NumericUpDown Name="Threshold" Minimum="0" Maximum="1" Value="0.8" Increment="0.05" FormatString="0.00"/>
+       <Button Name="OcrDirectory" Content="选择 OCR 模型目录" Classes="SecondaryBtn"/>
+       <Button Name="FallbackAdb" Content="使用已有 ADB" Classes="SecondaryBtn"/>
       </StackPanel>
      </Expander>
     </StackPanel></ScrollViewer>
    </Border>
    <GridSplitter Grid.Column="3" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Width="8" Background="Transparent"/>
-   <Border Classes="card" Grid.Column="4">
-    <Grid RowDefinitions="Auto,Auto,*,Auto">
-     <StackPanel Spacing="4" Margin="0,0,0,10">
-      <TextBlock Text="游戏画面 / 步骤截图" Classes="h2"/>
-      <TextBlock Name="FrameModeLabel" Text="编辑时只改标记，不操作模拟器。" Classes="hint"/>
+   <Border Classes="WorkbenchCard" Grid.Column="4">
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+     <StackPanel Spacing="4" Margin="0,0,0,8">
+      <Border Name="MarksHint" IsVisible="False" Classes="UsageHint">
+       <TextBlock Text="先选左栏里带截图的步骤。蓝框：拖出搜索范围。黄框：裁出模板图。绿点：固定点击的位置。「试识别」不会点击游戏。" TextWrapping="Wrap"/>
+      </Border>
+      <TextBlock Text="游戏画面 / 参考截图" Classes="PageTitle"/>
+      <TextBlock Name="FrameModeLabel" Text="编辑时只改标记，不操作模拟器。" Classes="MutedText" TextWrapping="Wrap"/>
      </StackPanel>
-     <WrapPanel Grid.Row="1" ItemSpacing="6" LineSpacing="5" Margin="0,0,0,10">
-      <Button Name="PointMode" Content="改点击点"/><Button Name="RoiMode" Content="画识别范围"/><Button Name="CropMode" Content="裁模板图"/>
-      <Button Name="ReplaceFrame" Content="换成设备截图"/><Button Name="ImportFrame" Content="导入截图"/><Button Name="ClearMarks" Content="清除识别框"/><Button Name="TryRecognition" Content="试识别" Classes="primary"/>
+     <WrapPanel Grid.Row="1" ItemSpacing="6" LineSpacing="5" Margin="0,0,0,8">
+      <Button Name="PointMode" Content="改点击点" Classes="SecondaryBtn"/><Button Name="RoiMode" Content="识别范围" Classes="SecondaryBtn"/><Button Name="CropMode" Content="裁模板" Classes="SecondaryBtn"/>
+      <Button Name="ReplaceFrame" Content="重截" Classes="SecondaryBtn"/><Button Name="ImportFrame" Content="导入" Classes="SecondaryBtn"/>
+      <Button Name="ClearMarks" Content="清除识别框" Classes="SecondaryBtn"/><Button Name="TryRecognition" Content="试识别" Classes="SecondaryBtn"/>
+      <Button Name="SuggestTemplate" Content="建议模板" Classes="SecondaryBtn" ToolTip.Tip="从点击附近建议一块模板；确认后才会使用，不操作游戏"/>
+      <Button Name="MarksHintButton" Content="?" Classes="SecondaryBtn" Padding="7,2"
+              AutomationProperties.Name="截图标记怎么用" ToolTip.Tip="截图标记怎么用"/>
      </WrapPanel>
-     <Border Grid.Row="2" Background="#272432" CornerRadius="9" ClipToBounds="True" MinHeight="160">
+     <Border Name="RecognitionNotice" Grid.Row="2" IsVisible="False" Classes="UsageHint" Margin="0,0,0,8">
+      <TextBlock Name="RecognitionStatus" Classes="SectionTitle" TextWrapping="Wrap"/>
+     </Border>
+     <Border Grid.Row="3" Background="{DynamicResource WbSurfaceSubtleBg}" BorderBrush="{DynamicResource WbBorderSubtle}" BorderThickness="1" CornerRadius="8" ClipToBounds="True" MinHeight="150">
       <Grid>
        <local:RecordingSurface Name="Surface"/>
-       <TextBlock Name="EmptyState" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" Text="还没有画面。先查找模拟器，或导入截图。"
+       <TextBlock Name="EmptyState" Classes="MutedText" HorizontalAlignment="Center" VerticalAlignment="Center" Text="暂无画面。连接模拟器后预览，或导入截图。"
                   IsHitTestVisible="False" TextWrapping="Wrap" Margin="16"/>
       </Grid>
      </Border>
-     <TextBlock Grid.Row="3" Name="Result" Text="蓝框是识别范围，黄框是模板，绿点是点击位置。" Classes="hint" Margin="0,10,0,0"/>
+     <StackPanel Grid.Row="4" Spacing="4" Margin="0,8,0,0">
+      <WrapPanel Name="MarkLegend" IsHitTestVisible="False" ItemSpacing="12">
+       <TextBlock Text="□ 蓝框：识别范围" Foreground="#1D4ED8"/>
+       <TextBlock Text="□ 黄框：模板图片" Foreground="#854D0E"/>
+       <TextBlock Text="● 绿点：点击位置" Foreground="#166534"/>
+       <TextBlock Name="MatchLegend" IsVisible="False" Text="□ 绿框：识别命中" Foreground="#166534"/>
+      </WrapPanel>
+      <TextBlock Name="Result" Text="" Classes="MutedText" TextWrapping="Wrap"/>
+     </StackPanel>
     </Grid>
    </Border>
   </Grid>

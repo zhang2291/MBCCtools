@@ -40,10 +40,16 @@ public sealed record Frame(byte[] Png,int W,int H)
         && System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(Png.AsSpan(16,4))==W
         && System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(Png.AsSpan(20,4))==H;
 }
-public sealed class Step
+public sealed class Step : System.ComponentModel.INotifyPropertyChanged
 {
     public int Id {get;set;}
-    public string Title {get;set;}="";
+    private string title="";
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    public string Title
+    {
+        get=>title;
+        set{if(title==value)return;title=value;PropertyChanged?.Invoke(this,new(nameof(Title)));PropertyChanged?.Invoke(this,new(nameof(Label)));}
+    }
     public Frame? Shot {get;set;}
     public Pixel? Target {get;set;}
     public string Kind {get;set;}="DirectHit";
@@ -57,6 +63,10 @@ public sealed class Step
     public int Freeze {get;set;}
     public int Success {get;set;}=-1; // -1 following, 0 end
     public int Error {get;set;}=0;
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public int[]? NextSteps {get;set;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public int[]? ErrorSteps {get;set;}
     public string ClickAt {get;set;}="fixed"; // fixed, recognition, none
     [JsonIgnore]
     public string Label => $"{Id:00}  {Title}";
@@ -79,7 +89,20 @@ public sealed class Project
 {
     public const int MaxSteps=1000;
     public const long MaxProjectBytes=200L*1024*1024;
-    public int Version {get;set;}=2;
+    // Older workbenches must not silently drop a draft's multiple destinations.
+    public int Version => Steps.Any(s=>s.NextSteps is {Length:>1}||s.ErrorSteps is {Length:>1})?3:2;
+    public int[] Targets(Step step,bool recovery,int index)
+    {
+        if((recovery?step.ErrorSteps:step.NextSteps) is {} custom)return custom;
+        int target=recovery?step.Error:step.Success;
+        if(target==-1&&!recovery)target=index+1<Steps.Count?Steps[index+1].Id:0;
+        return target==0?[]:[target];
+    }
+    public static void SetTargets(Step step,bool recovery,int[] ids)
+    {
+        if(recovery){step.ErrorSteps=ids.Length>1?ids:null;step.Error=ids.FirstOrDefault();}
+        else{step.NextSteps=ids.Length>1?ids:null;step.Success=ids.FirstOrDefault();}
+    }
     public string Entry {get;set;}="PTN_Recorded";
     public List<Step> Steps {get;set;}=[];
     public int Start {get;set;}
@@ -99,7 +122,12 @@ public sealed class Project
     public void Remove(Step s)
     {
         if (!Steps.Remove(s))return;
-        foreach(var n in Steps){if(n.Error==s.Id)n.Error=0;if(n.Success==s.Id)n.Success=0;}
+        foreach(var n in Steps){
+            if(n.ErrorSteps is {} er && Array.IndexOf(er,s.Id)>=0)SetTargets(n,true,er.Where(x=>x!=s.Id).ToArray());
+            else if(n.Error==s.Id)n.Error=0;
+            if(n.NextSteps is {} nt && Array.IndexOf(nt,s.Id)>=0)SetTargets(n,false,nt.Where(x=>x!=s.Id).ToArray());
+            else if(n.Success==s.Id)n.Success=0;
+        }
         if(Start==s.Id)Start=0;
     }
     public static readonly JsonSerializerOptions Json=new(){PropertyNamingPolicy=JsonNamingPolicy.CamelCase,PropertyNameCaseInsensitive=true,Encoder=JavaScriptEncoder.UnsafeRelaxedJsonEscaping,WriteIndented=true};
@@ -111,7 +139,7 @@ public sealed class Project
         int version=root.TryGetProperty("version",out var v)?v.GetInt32():0;
         if(!root.TryGetProperty("steps",out var list)||list.ValueKind!=JsonValueKind.Array||list.GetArrayLength()>MaxSteps)
             throw new InvalidDataException("工程步骤数据无效或超出上限。");
-        Project p=version switch{2=>root.Deserialize<Project>(Json)??throw new InvalidDataException("工程无效。"),1=>ImportV1(root),_=>throw new InvalidDataException("不支持的工程版本。")};
+        Project p=version switch{2 or 3=>root.Deserialize<Project>(Json)??throw new InvalidDataException("工程无效。"),1=>ImportV1(root),_=>throw new InvalidDataException("不支持的工程版本。")};
         if(p.Steps.Any(s=>s.Id is <1 or >99999999 || s.Shot is {Valid:false})||p.Steps.Select(s=>s.Id).Distinct().Count()!=p.Steps.Count)
             throw new InvalidDataException("工程含无效截图或步骤 ID。");
         return p;
@@ -191,13 +219,19 @@ public static partial class Pipeline
         {
             var s=p.Steps[i];var key=Key(s);
             try{
-                string[] Route(int n){
-                    if(n==0)return [];
-                    if(!map.TryGetValue(n,out var a))throw new InvalidDataException("路线引用不存在的步骤。");
-                    return [Ref(a)];
+                string[] Route(int[] ids,string label){
+                    if(ids.Distinct().Count()!=ids.Length)throw new InvalidDataException("同一个步骤不能重复添加。");
+                    var targets=new string[ids.Length];
+                    for(int j=0;j<ids.Length;j++){
+                        if(!map.TryGetValue(ids[j],out var a))throw new InvalidDataException("引用了不存在的步骤。");
+                        // A waiting wrapper is DirectHit: it must never mask other alternative recognizers.
+                        targets[j]=ids.Length==1?Ref(a):Key(a);
+                        if(j+1<ids.Length&&a.Kind=="DirectHit")warnings.Add($"{s.Title}的{label}中，「{a.Title}」不识别画面，后面的步骤不会被检查。请给它加识别条件，或把它移到最后。");
+                    }
+                    return targets;
                 }
-                var next=Route(s.Success==-1?(i+1<p.Steps.Count?p.Steps[i+1].Id:0):s.Success);
-                var fail=Route(s.Error);
+                var next=Route(p.Targets(s,false,i),"下一步");
+                var fail=Route(p.Targets(s,true,i),"异常处理");
                 if(s.Kind is not ("DirectHit" or "OCR" or "TemplateMatch"))throw new InvalidDataException("识别类型不受支持。");
                 var rec=new Dictionary<string,object?>();var act=new Dictionary<string,object?>();
                 if(s.Kind!="DirectHit"&&s.Roi is {} roi)
@@ -227,6 +261,7 @@ public static partial class Pipeline
                 var node=new Dictionary<string,object?>{{"recognition",new{type=s.Kind,param=rec}},
                     {"action",new{type=s.ClickAt=="none"?"DoNothing":"Click",param=act}},
                     {"post_delay",Math.Clamp(s.Delay,0,120000)},{"next",next}};
+                if(next.Length>1||fail.Length>1)node["timeout"]=Math.Clamp(s.Wait,1,120000);
                 if(s.Freeze>0)node["post_wait_freezes"]=Math.Clamp(s.Freeze,0,120000);
                 if(fail.Length>0)node["on_error"]=fail;
                 nodes[key]=node;edges[key]=[..next,..fail];
@@ -243,7 +278,7 @@ public static partial class Pipeline
         bool cycle=false;
         while(todo.TryPop(out var w)){if(w.End){active.Remove(w.Key);continue;}if(active.Contains(w.Key)){cycle=true;continue;}if(!seen.Add(w.Key))continue;active.Add(w.Key);todo.Push((w.Key,true));foreach(var z in edges[w.Key])todo.Push((z,false));}
         if(cycle)warnings.Add("有循环，确认流程可以退出。");
-        var missing=p.Steps.Where(s=>!seen.Contains(Ref(s))).Select(s=>s.Title).ToArray();
+        var missing=p.Steps.Where(s=>!seen.Contains(Key(s))&&!seen.Contains(Ref(s))).Select(s=>s.Title).ToArray();
         if(missing.Length>0)warnings.Add($"入口走不到 {missing.Length} 步：{string.Join("、",missing.Take(5))}");
         return result;
     }

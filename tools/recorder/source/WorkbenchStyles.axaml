@@ -1,0 +1,294 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- ==================== 1. 全局设计令牌（Tokens） ==================== -->
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <!-- 默认浅色主题（对齐 MBCCtools 桌面端 Blue 主色） -->
+        <ResourceDictionary x:Key="Default">
+          <!-- 画布与表面层级（拉开底色与卡片对比） -->
+          <SolidColorBrush x:Key="WbCanvasBg" Color="#F5F7FA" />
+          <SolidColorBrush x:Key="WbSurfaceBg" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="WbSurfaceSubtleBg" Color="#F8FAFC" />
+          <SolidColorBrush x:Key="WbHoverBg" Color="#F1F5F9" />
+          <SolidColorBrush x:Key="WbPressedBg" Color="#E2E8F0" />
+          <SolidColorBrush x:Key="WbSelectedBg" Color="#EFF6FF" />
+
+          <!-- 边框 -->
+          <SolidColorBrush x:Key="WbBorderSubtle" Color="#E5E7EB" />
+          <SolidColorBrush x:Key="WbBorderControl" Color="#D1D5DB" />
+          <SolidColorBrush x:Key="WbBorderHover" Color="#94A3B8" />
+
+          <!-- 文字层级 -->
+          <SolidColorBrush x:Key="WbTextPrimary" Color="#111827" />
+          <SolidColorBrush x:Key="WbTextSecondary" Color="#4B5563" />
+          <SolidColorBrush x:Key="WbTextMuted" Color="#6B7280" />
+          <SolidColorBrush x:Key="WbTextDisabled" Color="#9CA3AF" />
+
+          <!-- 主强调色（Blue） -->
+          <SolidColorBrush x:Key="WbAccent" Color="#2563EB" />
+          <SolidColorBrush x:Key="WbAccentHover" Color="#1D4ED8" />
+          <SolidColorBrush x:Key="WbAccentPressed" Color="#1E40AF" />
+          <SolidColorBrush x:Key="WbAccentText" Color="#FFFFFF" />
+
+          <!-- 只读语义标签（无边框浅底） -->
+          <SolidColorBrush x:Key="WbBadgeOcrBg" Color="#DBEAFE" />
+          <SolidColorBrush x:Key="WbBadgeOcrFg" Color="#1D4ED8" />
+
+          <SolidColorBrush x:Key="WbBadgeTplBg" Color="#FEF3C7" />
+          <SolidColorBrush x:Key="WbBadgeTplFg" Color="#B45309" />
+
+          <SolidColorBrush x:Key="WbBadgeDirectBg" Color="#F3F4F6" />
+          <SolidColorBrush x:Key="WbBadgeDirectFg" Color="#374151" />
+
+          <SolidColorBrush x:Key="WbBadgeCustomBg" Color="#EDE9FE" />
+          <SolidColorBrush x:Key="WbBadgeCustomFg" Color="#6D28D9" />
+
+          <SolidColorBrush x:Key="WbBadgeSpecialBg" Color="#DCFCE7" />
+          <SolidColorBrush x:Key="WbBadgeSpecialFg" Color="#15803D" />
+
+          <SolidColorBrush x:Key="WbBadgeWarnBg" Color="#FEF3C7" />
+          <SolidColorBrush x:Key="WbBadgeWarnFg" Color="#92400E" />
+
+          <!-- 危险色 -->
+          <SolidColorBrush x:Key="WbDangerHoverBg" Color="#FEE2E2" />
+          <SolidColorBrush x:Key="WbDangerFg" Color="#DC2626" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+
+      <!-- 阴影与圆角 -->
+      <BoxShadows x:Key="WbCardShadow">0 1 3 0 #12000000</BoxShadows>
+      <CornerRadius x:Key="WbRadiusCard">8</CornerRadius>
+      <CornerRadius x:Key="WbRadiusControl">6</CornerRadius>
+      <CornerRadius x:Key="WbRadiusBadge">4</CornerRadius>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <!-- ==================== 2. 布局容器与卡片 ==================== -->
+  <Style Selector="Border.TopBar">
+    <Setter Property="Background" Value="{DynamicResource WbSurfaceBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WbBorderSubtle}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="16,8" />
+  </Style>
+
+  <Style Selector="Border.SideBar">
+    <Setter Property="Background" Value="{DynamicResource WbSurfaceBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WbBorderSubtle}" />
+    <Setter Property="BorderThickness" Value="0,0,1,0" />
+    <Setter Property="Padding" Value="12" />
+  </Style>
+
+  <Style Selector="Border.StatusBar">
+    <Setter Property="Background" Value="{DynamicResource WbSurfaceBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WbBorderSubtle}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="16,4" />
+  </Style>
+
+  <!-- 右侧主区块卡片 -->
+  <Style Selector="Border.WorkbenchCard">
+    <Setter Property="Background" Value="{DynamicResource WbSurfaceBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WbBorderSubtle}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource WbRadiusCard}" />
+    <Setter Property="BoxShadow" Value="{StaticResource WbCardShadow}" />
+    <Setter Property="Padding" Value="16" />
+  </Style>
+
+  <!-- 单条候选行卡片 -->
+  <Style Selector="Border.CandidateRowCard">
+    <Setter Property="Background" Value="{DynamicResource WbSurfaceBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WbBorderSubtle}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource WbRadiusControl}" />
+    <Setter Property="Padding" Value="12,9" />
+  </Style>
+  <Style Selector="Border.CandidateRowCard:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource WbBorderHover}" />
+    <Setter Property="Background" Value="{DynamicResource WbSurfaceSubtleBg}" />
+  </Style>
+
+  <!-- ==================== 3. 排版文字层级 ==================== -->
+  <Style Selector="TextBlock.PageTitle">
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource WbTextPrimary}" />
+  </Style>
+
+  <Style Selector="TextBlock.SectionTitle">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource WbTextPrimary}" />
+  </Style>
+
+  <Style Selector="TextBlock.BodyText">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource WbTextPrimary}" />
+  </Style>
+
+  <Style Selector="TextBlock.MutedText">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource WbTextMuted}" />
+  </Style>
+
+  <!-- ==================== 4. 四级按钮规范（覆盖 FluentTheme 默认态） ==================== -->
+  <!-- 4.1 主操作按钮（实心蓝，全屏同时最多 1 个，如“预览写回 (3)”） -->
+  <Style Selector="Button.PrimaryBtn">
+    <Setter Property="Background" Value="{DynamicResource WbAccent}" />
+    <Setter Property="Foreground" Value="{DynamicResource WbAccentText}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource WbRadiusControl}" />
+    <Setter Property="Padding" Value="12,6" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.PrimaryBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource WbAccentHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource WbAccentText}" />
+  </Style>
+  <Style Selector="Button.PrimaryBtn:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource WbAccentPressed}" />
+    <Setter Property="Foreground" Value="{DynamicResource WbAccentText}" />
+  </Style>
+  <Style Selector="Button.PrimaryBtn:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#E5E7EB" />
+    <Setter Property="Foreground" Value="{DynamicResource WbTextDisabled}" />
+  </Style>
+
+  <!-- 4.2 普通次级按钮（纯白底 + 1px 灰框，和无框标签彻底区分） -->
+  <Style Selector="Button.SecondaryBtn">
+    <Setter Property="Background" Value="{DynamicResource WbSurfaceBg}" />
+    <Setter Property="Foreground" Value="{DynamicResource WbTextPrimary}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WbBorderControl}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource WbRadiusControl}" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.SecondaryBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource WbHoverBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WbBorderHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource WbTextPrimary}" />
+  </Style>
+  <Style Selector="Button.SecondaryBtn:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource WbPressedBg}" />
+  </Style>
+  <Style Selector="Button.SecondaryBtn:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource WbSurfaceSubtleBg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WbBorderSubtle}" />
+    <Setter Property="Foreground" Value="{DynamicResource WbTextDisabled}" />
+  </Style>
+
+  <!-- 4.3 轻量图标/删除按钮（平时无底无框，悬停才出底色） -->
+  <Style Selector="Button.GhostIconBtn">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource WbTextMuted}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource WbRadiusControl}" />
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.GhostIconBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource WbDangerHoverBg}" />
+    <Setter Property="Foreground" Value="{DynamicResource WbDangerFg}" />
+  </Style>
+
+  <!-- 4.4 节点标题链接按钮（点击直接进入目标节点，替代“跳转”按钮） -->
+  <Style Selector="Button.LinkTitleBtn">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource WbTextPrimary}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.LinkTitleBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource WbAccent}" />
+  </Style>
+
+  <!-- ==================== 5. 只读状态标签（无边框、小圆角） ==================== -->
+  <Style Selector="Border.Badge">
+    <Setter Property="CornerRadius" Value="{StaticResource WbRadiusBadge}" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.Badge TextBlock">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+
+  <Style Selector="Border.BadgeOcr">
+    <Setter Property="Background" Value="{DynamicResource WbBadgeOcrBg}" />
+  </Style>
+  <Style Selector="Border.BadgeOcr TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource WbBadgeOcrFg}" />
+  </Style>
+
+  <Style Selector="Border.BadgeTpl">
+    <Setter Property="Background" Value="{DynamicResource WbBadgeTplBg}" />
+  </Style>
+  <Style Selector="Border.BadgeTpl TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource WbBadgeTplFg}" />
+  </Style>
+
+  <Style Selector="Border.BadgeDirect">
+    <Setter Property="Background" Value="{DynamicResource WbBadgeDirectBg}" />
+  </Style>
+  <Style Selector="Border.BadgeDirect TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource WbBadgeDirectFg}" />
+  </Style>
+
+  <Style Selector="Border.BadgeCustom">
+    <Setter Property="Background" Value="{DynamicResource WbBadgeCustomBg}" />
+  </Style>
+  <Style Selector="Border.BadgeCustom TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource WbBadgeCustomFg}" />
+  </Style>
+
+  <Style Selector="Border.BadgeSpecial">
+    <Setter Property="Background" Value="{DynamicResource WbBadgeSpecialBg}" />
+  </Style>
+  <Style Selector="Border.BadgeSpecial TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource WbBadgeSpecialFg}" />
+  </Style>
+
+  <Style Selector="Border.BadgeWarn">
+    <Setter Property="Background" Value="{DynamicResource WbBadgeWarnBg}" />
+  </Style>
+  <Style Selector="Border.BadgeWarn TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource WbBadgeWarnFg}" />
+  </Style>
+
+  <!-- ==================== 6. 左侧步骤列表 ==================== -->
+  <Style Selector="ListBox.StepList">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="ListBox.StepList ListBoxItem">
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="Margin" Value="0,1" />
+    <Setter Property="CornerRadius" Value="{StaticResource WbRadiusControl}" />
+    <Setter Property="Foreground" Value="{DynamicResource WbTextSecondary}" />
+  </Style>
+  <Style Selector="ListBox.StepList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource WbHoverBg}" />
+  </Style>
+  <Style Selector="ListBox.StepList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource WbSelectedBg}" />
+    <Setter Property="Foreground" Value="{DynamicResource WbAccent}" />
+  </Style>
+  <Style Selector="ListBox.StepList ListBoxItem:selected">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+</Styles>

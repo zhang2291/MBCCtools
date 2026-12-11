@@ -1,0 +1,9 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <SolidColorBrush x:Key="WorkbenchCanvas" Color="#F4F7FC"/>
+  <SolidColorBrush x:Key="WorkbenchAccent" Color="#2563EB"/>
+  <SolidColorBrush x:Key="WorkbenchText" Color="#18243B"/>
+  <SolidColorBrush x:Key="WorkbenchMuted" Color="#6B7280"/>
+  <SolidColorBrush x:Key="WorkbenchBorder" Color="#DAE2F0"/>
+  <SolidColorBrush x:Key="WorkbenchSuccess" Color="#21775B"/>
+  <SolidColorBrush x:Key="WorkbenchWarning" Color="#865612"/>
+</ResourceDictionary>

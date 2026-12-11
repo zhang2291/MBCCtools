@@ -107,6 +107,15 @@ internal sealed class ProjectNavigation
         if(hits.Count==0)throw new InvalidDataException("没有从项目资源目录读到 Pipeline 节点。");
         return new(root,tasks,hits.ToArray(),files.Count,skipped);
     }
+
+    internal ProjectHit[] RecoveryDestinations(ProjectTask task)=>nodes.Where(n=>
+        (task.Bundles.Length==0||n.Bundles.Any(b=>task.Bundles.Contains(b,StringComparer.Ordinal)))
+        &&byName[n.Name].Length==1).OrderBy(n=>n.Name,StringComparer.OrdinalIgnoreCase).ToArray();
+    internal string[] PathsFor(string name)=>byName.GetValueOrDefault(name,[]).Select(n=>n.File).Distinct().ToArray();
+    internal (string,string,string)[] Incoming(string name,string file)=>nodes.Where(n=>n.File!=file)
+      .SelectMany(n=>n.Edges.Where(e=>ExistingPipeline.ResolveLabel(e.To)==name).Select(e=>(n.Name,e.Route,n.File))).ToArray();
+    internal ProjectHit[] MatchesExact(string name)=>byName.GetValueOrDefault(name,[]);
+    internal bool HasNode(string name)=>byName.ContainsKey(name);
     public RouteHit[] Find(ProjectTask? task,string query)
     {
         var filters=query.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
@@ -132,8 +141,8 @@ internal sealed class ProjectNavigation
         }
         string Trail(ProjectHit n)
         {
-            if(task is null)return "未选任务入口；选择一个任务可以看完整的节点路线。";
-            if(!reached.ContainsKey(n))return "未从该任务的静态路线找到；可能是其他任务、锚点或运行时改线。";
+            if(task is null)return "未选任务入口；选择一个任务可以看完整的步骤连接。";
+            if(!reached.ContainsKey(n))return "未从该任务的静态配置找到；可能是其他任务、锚点或运行时改线。";
             var list=new List<string>();
             ProjectHit? at=n;
             while(at is not null){

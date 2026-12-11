@@ -3,7 +3,8 @@ param(
     [string]$MfaRoot = (Join-Path (Join-Path $PSScriptRoot '..') '..\MFAAvalonia'),
     [string]$OutputDirectory = (Join-Path (Join-Path $PSScriptRoot '..') 'artifacts\desktop'),
     [string]$ResourceVersion,
-    [string]$RuntimeFrameworkVersion
+    [string]$RuntimeFrameworkVersion,
+    [switch]$IncludeWorkbench
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,6 +51,23 @@ try {
                  '--self-contained', 'true', '-o', $stage, '-v:q')
     if ($RuntimeFrameworkVersion) { $publish += "-p:RuntimeFrameworkVersion=$RuntimeFrameworkVersion" }
     Invoke-CheckedNative -Program 'dotnet' -Arguments $publish
+
+    if ($IncludeWorkbench) {
+        $recorderRoot = Join-Path $sourceRoot 'tools/recorder'
+        $recorderProject = Join-Path $recorderRoot 'source/MBCCtools.Recorder.csproj'
+        $workbench = Join-Path $stage 'tools/workbench'
+        Invoke-CheckedNative -Program 'dotnet' -Arguments @(
+            'publish', $recorderProject, '-c', 'Release', '-r', 'win-x64',
+            '--self-contained', 'true', '-o', $workbench, '-v:q')
+        $licenses = Join-Path $workbench 'licenses'
+        [void][IO.Directory]::CreateDirectory($licenses)
+        Copy-Item -LiteralPath (Join-Path $recorderRoot 'source/MPE-Recorder-LICENSE.txt') -Destination $licenses
+        $example = '密令进出测试-录制工程.json'
+        $exampleLocation = Join-Path $workbench $example
+        Copy-Item -LiteralPath (Join-Path (Join-Path $recorderRoot 'examples') $example) -Destination $exampleLocation
+        Invoke-CheckedNative -Program 'dotnet' -Arguments @(
+            (Join-Path $workbench 'MBCCtools.Recorder.dll'), '--draft-check', $exampleLocation)
+    }
 
     foreach ($folder in @('agent', 'resource')) {
         & robocopy.exe (Join-Path $sourceRoot $folder) (Join-Path $stage $folder) /E /XJ /XD __pycache__ .git $embeddedPythonDirectory /XF *.pyc *.pyo /R:1 /W:1 /NFL /NDL /NJH /NJS /NP
@@ -113,6 +131,15 @@ MBCCtools Windows x64 测试版
         }
     }
 
+    if ($IncludeWorkbench) {
+        foreach ($name in @('MBCCtools.Recorder.exe', 'models/ocr/det.onnx', '密令进出测试-录制工程.json')) {
+            $relative = Join-Path 'tools/workbench' $name
+            if ((Get-FileHash -LiteralPath (Join-Path $stage $relative)).Hash -ne
+                (Get-FileHash -LiteralPath (Join-Path $verified $relative)).Hash) {
+                throw "Extracted workbench file differs: $name"
+            }
+        }
+    }
     [IO.File]::Move($pending, $output)
     $hash = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant()
     [IO.File]::WriteAllText($output + '.sha256', "$hash  $zipName`n")

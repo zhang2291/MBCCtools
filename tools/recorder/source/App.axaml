@@ -1,9 +1,16 @@
 <Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="MBCCtools.Recorder.App" RequestedThemeVariant="Light">
+  <Application.Resources>
+    <ResourceDictionary><ResourceDictionary.MergedDictionaries>
+      <ResourceInclude Source="avares://MBCCtools.Recorder/WorkbenchTokens.axaml"/>
+    </ResourceDictionary.MergedDictionaries></ResourceDictionary>
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme />
-    <Style Selector="Button.primary"><Setter Property="Background" Value="#5B48BC"/><Setter Property="Foreground" Value="White"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
-    <Style Selector="Button.chosen"><Setter Property="Background" Value="#ECE8FA"/><Setter Property="Foreground" Value="#432E94"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
-    <Style Selector="Border.card"><Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#E1E2EE"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="14"/></Style>
+    <StyleInclude Source="avares://MBCCtools.Recorder/WorkbenchStyles.axaml"/>
+    <Style Selector="Button.primary"><Setter Property="Background" Value="{DynamicResource WbAccent}"/><Setter Property="Foreground" Value="{DynamicResource WbAccentText}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Button.chosen"><Setter Property="Background" Value="{DynamicResource WbSelectedBg}"/><Setter Property="Foreground" Value="{DynamicResource WbAccent}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Border.card"><Setter Property="Background" Value="{DynamicResource WbSurfaceBg}"/><Setter Property="BorderBrush" Value="{DynamicResource WbBorderSubtle}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14"/></Style>
+    <Style Selector="Window.dialogSurface"><Setter Property="Background" Value="{DynamicResource WbCanvasBg}"/><Setter Property="Foreground" Value="{DynamicResource WbTextPrimary}"/></Style>
     <Style Selector="TextBlock.hint"><Setter Property="Foreground" Value="#5E5D75"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
     <Style Selector="TextBlock.h2"><Setter Property="FontSize" Value="19"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
   </Application.Styles>
