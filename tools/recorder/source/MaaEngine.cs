@@ -9,6 +9,9 @@ namespace MBCCtools.Recorder;
 
 public sealed record DeviceChoice(AdbDeviceInfo Device)
 {
+    public AdbScreencapMethods? DesktopScreenCap { get; init; }
+    public AdbInputMethods? DesktopInput { get; init; }
+    public string? DesktopConfig { get; init; }
     public override string ToString()=>string.IsNullOrWhiteSpace(Device.Name)?Device.AdbSerial:$"{Device.Name} · {Device.AdbSerial}";
 }
 public interface IRecorderDevice : IDisposable
@@ -44,7 +47,17 @@ public sealed class MaaDevice : IRecorderDevice
     public MaaDevice(DeviceChoice choice)
     {
         Init();
-        controller=choice.Device.ToAdbControllerWith(agentPath:Path.Combine(AppContext.BaseDirectory,"MaaAgentBinary"),link:LinkOption.None);
+        var device=choice.Device;
+        var cap=choice.DesktopScreenCap??device.ScreencapMethods;
+        // Auto-selecting by speed can return the Android home display on multi-display MuMu.
+        if(choice.DesktopScreenCap is null&&OperatingSystem.IsWindows()
+            &&(device.Name?.Contains("MuMu",StringComparison.OrdinalIgnoreCase)??false)
+            &&(cap&AdbScreencapMethods.EmulatorExtras)!=0)
+            cap=AdbScreencapMethods.EmulatorExtras;
+        var input=choice.DesktopInput??device.InputMethods;
+        var config=choice.DesktopConfig??device.Config;
+        controller=new MaaAdbController(device.AdbPath,device.AdbSerial,cap,input,
+            string.IsNullOrWhiteSpace(config)?"{}":config,Path.Combine(AppContext.BaseDirectory,"MaaAgentBinary"),LinkOption.None);
         try{
             // Use the same coordinate grid as the capture returned to the UI.
             if(!controller.SetOption_ScreenshotTargetShortSide(720))throw new InvalidOperationException("MaaFramework 无法设置截图大小。");

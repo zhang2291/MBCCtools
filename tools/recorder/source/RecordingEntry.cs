@@ -26,7 +26,7 @@ public sealed partial class MainWindow
     internal Task ShowRecording(Window owner,string root,BranchInsert? route)
     {
         live=false;gesture.Clear();
-        var child=new MainWindow{linkedRoot=root,insertion=route};
+        var child=new MainWindow{linkedRoot=root,insertion=route,pickedAdb=pickedAdb};
         if(DeviceList.SelectedItem is DeviceChoice selected){
             child.DeviceList.ItemsSource=new[]{selected};
             child.DeviceList.SelectedIndex=0;
@@ -42,6 +42,8 @@ public sealed partial class MainWindow
             child.Get<Button>("ExistingButton").IsVisible=false;
             child.Get<Button>("ExportButton").IsVisible=route.IsRecoveryAddition;
         }
+        if(DeviceList.SelectedItem is DeviceChoice)
+            child.Opened+=async (_,_)=>await child.Run(()=>child.ConnectPreviewAsync(false));
         child.Update();
         return child.ShowDialog(owner);
     }
@@ -50,6 +52,7 @@ public sealed partial class MainWindow
         live=false;gesture.Clear();
         if(DeviceList.SelectedItem is DeviceChoice currentDevice)
             return await Task.Run(()=>{using var device=new MaaDevice(currentDevice);return device.Capture();});
+        if(openedFromDesktop)throw new InvalidOperationException("没有选定模拟器。请先在录制页连接模拟器，或导入截图。");
         var found=await Task.Run(()=>MaaDevice.Discover(pickedAdb));
         if(found.Length!=1)throw new InvalidOperationException(found.Length==0?"没找到模拟器。可先导入截图。":"有多个设备。请先在录制台选定模拟器，再回到旧任务。");
         return await Task.Run(()=>{using var device=new MaaDevice(found[0]);return device.Capture();});

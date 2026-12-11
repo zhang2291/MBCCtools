@@ -278,6 +278,39 @@ public sealed partial class MainWindow:Window
         }
         Get<Button>("ClearMarks").Content=drawing switch{"point"=>"清除点击点","crop"=>"清除模板框",_=>"清除识别框"};
     }
+    private async Task InheritDesktopDeviceAsync(WorkbenchLaunch launch)
+    {
+        if(!string.IsNullOrWhiteSpace(launch.AdbPath)&&File.Exists(launch.AdbPath))
+            pickedAdb=launch.AdbPath;
+        Note("正在查找 MBCCtools 选中的模拟器……");
+        var devices=await Task.Run(()=>MaaDevice.Discover(pickedAdb));
+        if(closed)return;
+        var inherited=MatchDesktopDevice(devices,launch.AdbSerial!,launch.AdbPath);
+        if(inherited is not null){
+            var configured=inherited with {DesktopScreenCap=launch.ScreenCap,DesktopInput=launch.Input,DesktopConfig=launch.AdbConfig};
+            devices[Array.IndexOf(devices,inherited)]=configured;
+            inherited=configured;
+        }
+        changing=true;
+        try{
+            DeviceList.ItemsSource=devices;
+            DeviceList.SelectedItem=inherited;
+        }finally{changing=false;}
+        if(inherited is null){
+            Note("没找到 MBCCtools 选中的模拟器。请手动选择，或重新查找。");
+            return;
+        }
+        if(launch.RecordNew)await ConnectPreviewAsync(false);
+    }
+    internal static DeviceChoice? MatchDesktopDevice(IEnumerable<DeviceChoice> devices,string serial,string? adbPath)
+    {
+        // Serial alone is not enough when different ADB installations expose devices under the same serial.
+        var matches=devices.Where(d=>string.Equals(d.Device.AdbSerial,serial,StringComparison.Ordinal)
+            &&(string.IsNullOrWhiteSpace(adbPath)||string.Equals(d.Device.AdbPath,adbPath,
+                OperatingSystem.IsWindows()?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal)))
+            .Take(2).ToArray();
+        return matches.Length==1?matches[0]:null;
+    }
     private async Task ScanAsync()
     {
         live=false;gesture.Clear();
@@ -297,7 +330,7 @@ public sealed partial class MainWindow:Window
         Sync();
         if(DeviceList.SelectedItem is null){await ScanAsync();if(DeviceList.SelectedItem is null)return;}
         var device=(DeviceChoice)DeviceList.SelectedItem;
-        if(active is null||connectedTo?.Device!=device.Device){
+        if(active is null||connectedTo!=device){
             live=false;gesture.Clear();
             var old=active;active=null;connectedTo=null;
             Note("正在连接模拟器，Maa 会选择截图和输入方式……");

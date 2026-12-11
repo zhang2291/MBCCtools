@@ -1,5 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:MBCCtools.Recorder"
-        x:Class="MBCCtools.Recorder.MainWindow" Title="MBCCtools 工作台 · 1.10" Width="1360" Height="800" MinWidth="1100" MinHeight="670"
+        x:Class="MBCCtools.Recorder.MainWindow" Title="MBCCtools 工作台 · 1.11" Width="1360" Height="800" MinWidth="1100" MinHeight="670"
         Background="{DynamicResource WbCanvasBg}" Foreground="{DynamicResource WbTextPrimary}" WindowStartupLocation="CenterScreen">
  <Window.Styles>
   <Style Selector="Border.UsageHint">

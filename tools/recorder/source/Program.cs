@@ -16,11 +16,12 @@ public static class Program
     public static int Main(string[] args)
     {
         #if RECORDER_HEADLESS
-        if(args.Length==2&&args[0]=="--trial-preview-device-check"){
+        if((args.Length==2||args.Length==3)&&args[0]=="--trial-preview-device-check"){
             try{
                 var choice=MaaDevice.Discover().Single(d=>d.Device.AdbSerial==args[1]);
                 using var device=new MaaDevice(choice);
                 var first=device.Capture();
+                if(args.Length==3)File.WriteAllBytes(args[2],first.Png);
                 var draft=new Project{Entry="试跑只读验收"};
                 var one=draft.Add(first);one.ClickAt="none";one.Delay=1100;
                 var two=draft.Add(first);two.ClickAt="none";two.Delay=600;

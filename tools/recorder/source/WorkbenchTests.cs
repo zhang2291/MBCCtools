@@ -58,6 +58,18 @@ internal static class WorkbenchTests
             Check(File.ReadAllBytes(source).AsSpan().SequenceEqual(initial),"original pipeline not restored byte-for-byte");
             var launch=WorkbenchLaunch.Parse(["--project",projectPath,"--entry",warehouse.Entry,"--receipt",Path.Combine(scratch,"receipt.done")]);
             Check(launch.Root==projectPath&&launch.Entry==warehouse.Entry,"launcher did not pass selected entry");
+            var deviceLaunch=WorkbenchLaunch.Parse(["--project",projectPath,"--record-new",
+                "--adb-serial","127.0.0.1:16416","--adb-path",@"D:\MuMu Player\adb.exe"]);
+            Check(deviceLaunch.RecordNew&&deviceLaunch.AdbSerial=="127.0.0.1:16416"&&
+                deviceLaunch.AdbPath==@"D:\MuMu Player\adb.exe"&&launch.AdbSerial is null,
+                "device handoff must preserve exact serial and spaced paths and be optional");
+            var other=new DeviceChoice(new("Other",deviceLaunch.AdbPath!,"127.0.0.1:16426",default,default,"",""));
+            var matching=new DeviceChoice(new("MuMu",deviceLaunch.AdbPath!,deviceLaunch.AdbSerial!,default,default,"",""));
+            var alternateAdb=new DeviceChoice(new("MuMu alternate", "adb.exe",deviceLaunch.AdbSerial!,default,default,"",""));
+            Check(MainWindow.MatchDesktopDevice([other,matching,alternateAdb],deviceLaunch.AdbSerial!,deviceLaunch.AdbPath)==matching
+                && MainWindow.MatchDesktopDevice([other],deviceLaunch.AdbSerial!,deviceLaunch.AdbPath) is null
+                && MainWindow.MatchDesktopDevice([matching,alternateAdb],deviceLaunch.AdbSerial!,null) is null,
+                "device matching must not guess a different or ambiguous emulator");
             byte[] bytes=SelfTests.MakeFixture();
             var screenshot=ImageCodec.FromBytes(bytes);
             var demo=new Project{Entry="工作台测试密令"};

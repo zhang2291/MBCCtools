@@ -1,20 +1,35 @@
 using Avalonia;
+using MaaFramework.Binding;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 
 namespace MBCCtools.Recorder;
-internal sealed record WorkbenchLaunch(string? Root,string? Entry,string? Receipt,bool RecordNew=false)
+internal sealed record WorkbenchLaunch(string? Root,string? Entry,string? Receipt,bool RecordNew=false,string? AdbSerial=null,string? AdbPath=null,AdbScreencapMethods? ScreenCap=null,AdbInputMethods? Input=null,string? AdbConfig=null)
 {
     internal static WorkbenchLaunch Parse(string[] args)
     {
-        string? root=null,entry=null,receipt=null;
-        for(int i=0;i+1<args.Length;i++){
-            if(args[i]=="--project")root=Path.GetFullPath(args[++i]);
-            else if(args[i]=="--entry")entry=args[++i]; else if(args[i]=="--receipt")receipt=Path.GetFullPath(args[++i]);
+        string? root=null,entry=null,receipt=null, adbSerial=null,adbPath=null;
+        bool recordNew=false;
+        string? config=null;
+        AdbScreencapMethods? screenCap=null;
+        AdbInputMethods? input=null;
+        for(int i=0;i<args.Length;i++){
+            if(args[i]=="--record-new"){recordNew=true;continue;}
+            if(i+1>=args.Length||args[i+1].StartsWith("--",StringComparison.Ordinal))continue;
+            switch(args[i]){
+                case "--project": root=Path.GetFullPath(args[++i]);break;
+                case "--entry": entry=args[++i];break;
+                case "--receipt": receipt=Path.GetFullPath(args[++i]);break;
+                case "--adb-serial": adbSerial=args[++i];break;
+                case "--adb-path": adbPath=args[++i];break;
+                case "--adb-screen-cap": if(ulong.TryParse(args[++i],out var capValue))screenCap=(AdbScreencapMethods)capValue;break;
+                case "--adb-input": if(ulong.TryParse(args[++i],out var inputValue))input=(AdbInputMethods)inputValue;break;
+                case "--adb-config": config=args[++i];break;
+            }
         }
-        return new(root,entry,receipt,args.Contains("--record-new",StringComparer.Ordinal));
+        return new(root,entry,receipt,recordNew,adbSerial,adbPath,screenCap,input,config);
     }
 }
 internal static class WorkbenchBridge
@@ -95,11 +110,14 @@ internal static class WorkbenchBridge
 public sealed partial class MainWindow
 {
     private string? lastWriteback;
+    private bool openedFromDesktop;
     internal async Task OpenFromDesktop(WorkbenchLaunch launch)
     {
         if(launch.Root is null)return;
         if(!ProjectNavigation.LooksLikeRoot(launch.Root)){Note("桌面端提供的目录不是 MBCCtools 项目。");return;}
-        linkedRoot=launch.Root; WorkbenchBridge.ReceiptPath=launch.Receipt;
+        linkedRoot=launch.Root; WorkbenchBridge.ReceiptPath=launch.Receipt; openedFromDesktop=true;
+        if(!string.IsNullOrWhiteSpace(launch.AdbSerial))
+            await Run(()=>InheritDesktopDeviceAsync(launch));
         if(!launch.RecordNew)await Run(()=>NavigateProjectAsync(false,launch));
     }
     private async Task<string?> WritebackRoot()
