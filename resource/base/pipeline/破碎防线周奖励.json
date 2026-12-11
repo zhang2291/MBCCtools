@@ -1,0 +1,1358 @@
+{
+    "破碎防线周奖励": {
+        "focus": {
+            "Node.Recognition.Succeeded": "开始破碎防线领奖"
+        },
+        "next": [
+            "破碎周奖_每周检查"
+        ],
+        "timeout": 120000
+    },
+    "破碎周奖_内海入口-破碎防线": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    116,
+                    557,
+                    1074,
+                    149
+                ],
+                "expected": [
+                    "内海",
+                    "內海"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "focus": {
+            "Node.Action.Succeeded": "切换到内海"
+        },
+        "post_delay": 2500,
+        "post_wait_freezes": 800,
+        "max_hit": 2,
+        "timeout": 8000,
+        "next": [
+            "破碎周奖_内海_找破碎防线",
+            "破碎周奖_破碎防线入口",
+            "[JumpBack]主菜单"
+        ]
+    },
+    "破碎周奖_破碎防线_进狄斯": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    1120,
+                    120,
+                    150,
+                    70
+                ],
+                "expected": [
+                    "狄斯",
+                    "狄斯城"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "focus": {
+            "Node.Action.Succeeded": "切换到狄斯"
+        },
+        "post_delay": 3000,
+        "post_wait_freezes": 500,
+        "max_hit": 2,
+        "timeout": 6000,
+        "next": [
+            "破碎周奖_内海_找破碎防线",
+            "破碎周奖_内海入口-破碎防线",
+            "[JumpBack]主菜单"
+        ]
+    },
+    "破碎周奖_破碎防线_进危机管理": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    887,
+                    536,
+                    386,
+                    174
+                ],
+                "expected": [
+                    "危机管理",
+                    "危機管理"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "focus": {
+            "Node.Action.Succeeded": "尝试通过危机管理进入"
+        },
+        "post_delay": 2000,
+        "post_wait_freezes": 500,
+        "max_hit": 2,
+        "timeout": 6000,
+        "next": [
+            "破碎周奖_内海_找破碎防线",
+            "破碎周奖_破碎防线_进狄斯",
+            "[JumpBack]主菜单"
+        ]
+    },
+    "破碎周奖_内海_找破碎防线": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "极限挑战",
+                    "極限挑戰",
+                    "数据间隙",
+                    "數據間隙",
+                    "破碎防线",
+                    "破碎防線",
+                    "无尽梦魇",
+                    "無盡夢魘",
+                    "潮间勘探",
+                    "潮間勘探",
+                    "浊暗之阱",
+                    "濁暗之阱"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "focus": {
+            "Node.Recognition.Succeeded": "内海地图：寻找破碎防线"
+        },
+        "max_hit": 1,
+        "timeout": 5000,
+        "next": [
+            "破碎周奖_破碎防线入口",
+            "破碎周奖_破碎防线_复位最左",
+            "主菜单"
+        ]
+    },
+    "破碎周奖_破碎防线_复位最左": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "极限挑战",
+                    "極限挑戰",
+                    "数据间隙",
+                    "數據間隙",
+                    "破碎防线",
+                    "破碎防線",
+                    "无尽梦魇",
+                    "無盡夢魘",
+                    "潮间勘探",
+                    "潮間勘探",
+                    "浊暗之阱",
+                    "濁暗之阱"
+                ]
+            }
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    350,
+                    430,
+                    1,
+                    1
+                ],
+                "end": [
+                    [
+                        1100,
+                        430
+                    ]
+                ],
+                "duration": 800
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "内海地图：先复位到最左端"
+        },
+        "repeat": 3,
+        "repeat_delay": 300,
+        "post_wait_freezes": 800,
+        "max_hit": 1,
+        "timeout": 8000,
+        "next": [
+            "破碎周奖_破碎防线入口",
+            "破碎周奖_破碎防线_向右拖1"
+        ],
+        "on_error": [
+            "主菜单"
+        ]
+    },
+    "破碎周奖_破碎防线入口": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    80,
+                    330,
+                    1080,
+                    240
+                ],
+                "expected": [
+                    "破碎防线",
+                    "破碎防線"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target_offset": [
+                    -50,
+                    0,
+                    0,
+                    0
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "点击内海地图上的破碎防线"
+        },
+        "post_wait_freezes": 1000,
+        "max_hit": 2,
+        "timeout": 6000,
+        "next": [
+            "破碎周奖_暗域主界面已就绪",
+            "破碎周奖_破碎防线入口_重试"
+        ],
+        "on_error": [
+            "主菜单"
+        ]
+    },
+    "破碎周奖_暗域主界面已就绪": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    100,
+                    455,
+                    140,
+                    40
+                ],
+                "expected": [
+                    "当前积分",
+                    "當前積分"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "focus": {
+            "Node.Recognition.Succeeded": "已进入暗域主界面"
+        },
+        "max_hit": 2,
+        "timeout": 8000,
+        "rate_limit": 1000,
+        "next": [
+            "破碎周奖_破碎防线_判断非周一",
+            "破碎周奖_点击暗域左下角奖励"
+        ]
+    },
+    "破碎周奖_破碎防线_判断非周一": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    205,
+                    182,
+                    170,
+                    50
+                ],
+                "expected": [
+                    "[1-5]\\s*天|[1-5]\\s*[dD]"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "focus": {
+            "Node.Recognition.Succeeded": "本周不是周一（奖励已领过），跳过破碎防线"
+        },
+        "max_hit": 1,
+        "timeout": 5000,
+        "next": [
+            "破碎周奖_破碎防线_非周一退出"
+        ]
+    },
+    "破碎周奖_破碎防线_非周一退出": {
+        "next": [
+            "主菜单"
+        ],
+        "timeout": 6000
+    },
+    "破碎周奖_点击暗域左下角奖励": {
+        "recognition": {
+            "type": "DirectHit",
+            "param": {
+                "roi": [
+                    43,
+                    505,
+                    90,
+                    88
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    82,
+                    550,
+                    1,
+                    1
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "打开破碎防线奖励预览"
+        },
+        "post_delay": 2000,
+        "max_hit": 1,
+        "timeout": 5000,
+        "next": [
+            "破碎周奖_破碎防线_奖励预览已打开"
+        ],
+        "on_error": [
+            "主菜单"
+        ]
+    },
+    "破碎周奖_破碎防线_奖励预览已打开": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    400,
+                    160,
+                    400,
+                    40
+                ],
+                "expected": [
+                    "任务达成",
+                    "任務達成",
+                    "任务奖励",
+                    "任務獎勵"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "focus": {
+            "Node.Recognition.Succeeded": "已打开奖励预览"
+        },
+        "max_hit": 2,
+        "timeout": 6000,
+        "next": [
+            "破碎周奖_点击暗域本期奖励"
+        ]
+    },
+    "破碎周奖_点击暗域本期奖励": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    187,
+                    212,
+                    213,
+                    58
+                ],
+                "expected": [
+                    "本期奖励",
+                    "本期獎勵"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    200,
+                    218,
+                    110,
+                    42
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "查看本期奖励"
+        },
+        "post_delay": 1200,
+        "max_hit": 1,
+        "timeout": 5000,
+        "next": [
+            "破碎周奖_一键领取暗域本期奖励"
+        ],
+        "on_error": [
+            "破碎周奖_点击暗域关卡奖励"
+        ]
+    },
+    "破碎周奖_一键领取暗域本期奖励": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    891,
+                    611,
+                    206,
+                    76
+                ],
+                "template": [
+                    "一键领取.png"
+                ],
+                "threshold": 0.8
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    963,
+                    639,
+                    60,
+                    24
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "领取本期奖励"
+        },
+        "post_wait_freezes": 2000,
+        "max_hit": 1,
+        "timeout": 6000,
+        "next": [
+            "破碎周奖_破碎防线_关闭获得物资1"
+        ],
+        "on_error": [
+            "破碎周奖_点击暗域关卡奖励"
+        ]
+    },
+    "破碎周奖_破碎防线_关闭获得物资1": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "获取物资.png"
+                ],
+                "threshold": 0.8
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1208,
+                    366,
+                    1,
+                    1
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "关闭获得物资弹窗"
+        },
+        "post_wait_freezes": 800,
+        "max_hit": 1,
+        "timeout": 6000,
+        "next": [
+            "破碎周奖_点击暗域关卡奖励"
+        ],
+        "on_error": [
+            "破碎周奖_破碎防线_无获得物资1"
+        ]
+    },
+    "破碎周奖_点击暗域关卡奖励": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    178,
+                    290,
+                    227,
+                    76
+                ],
+                "expected": [
+                    "关卡奖励",
+                    "關卡獎勵"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    253,
+                    322,
+                    1,
+                    1
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "查看关卡奖励"
+        },
+        "post_delay": 1200,
+        "max_hit": 1,
+        "timeout": 5000,
+        "next": [
+            "破碎周奖_破碎防线_点击第一个关卡奖励"
+        ],
+        "on_error": [
+            "破碎周奖_核对领奖结果"
+        ]
+    },
+    "破碎周奖_破碎防线_点击第一个关卡奖励": {
+        "recognition": {
+            "type": "DirectHit",
+            "param": {
+                "roi": [
+                    205,
+                    388,
+                    200,
+                    42
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    270,
+                    409,
+                    1,
+                    1
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "查看第一个情报的关卡奖励"
+        },
+        "post_delay": 1200,
+        "max_hit": 1,
+        "timeout": 4000,
+        "next": [
+            "破碎周奖_一键领取关卡奖励1"
+        ],
+        "on_error": [
+            "破碎周奖_破碎防线_点击第二个关卡奖励"
+        ]
+    },
+    "破碎周奖_一键领取关卡奖励1": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    891,
+                    611,
+                    206,
+                    76
+                ],
+                "template": [
+                    "一键领取.png"
+                ],
+                "threshold": 0.8
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    963,
+                    639,
+                    60,
+                    24
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "领取第一个情报的关卡奖励"
+        },
+        "post_wait_freezes": 2000,
+        "max_hit": 1,
+        "timeout": 6000,
+        "next": [
+            "破碎周奖_破碎防线_关闭获得物资2"
+        ],
+        "on_error": [
+            "破碎周奖_破碎防线_点击第二个关卡奖励"
+        ]
+    },
+    "破碎周奖_破碎防线_关闭获得物资2": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "获取物资.png"
+                ],
+                "threshold": 0.8
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1208,
+                    366,
+                    1,
+                    1
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "关闭获得物资弹窗"
+        },
+        "post_wait_freezes": 800,
+        "max_hit": 1,
+        "timeout": 6000,
+        "next": [
+            "破碎周奖_破碎防线_点击第二个关卡奖励"
+        ],
+        "on_error": [
+            "破碎周奖_破碎防线_无获得物资2"
+        ]
+    },
+    "破碎周奖_破碎防线_点击第二个关卡奖励": {
+        "recognition": {
+            "type": "DirectHit",
+            "param": {
+                "roi": [
+                    205,
+                    452,
+                    200,
+                    42
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    270,
+                    473,
+                    1,
+                    1
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "查看第二个情报的关卡奖励"
+        },
+        "post_delay": 1200,
+        "max_hit": 1,
+        "timeout": 4000,
+        "next": [
+            "破碎周奖_一键领取关卡奖励2"
+        ],
+        "on_error": [
+            "破碎周奖_破碎防线_点击第三个关卡奖励"
+        ]
+    },
+    "破碎周奖_一键领取关卡奖励2": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    891,
+                    611,
+                    206,
+                    76
+                ],
+                "template": [
+                    "一键领取.png"
+                ],
+                "threshold": 0.8
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    963,
+                    639,
+                    60,
+                    24
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "领取第二个情报的关卡奖励"
+        },
+        "post_wait_freezes": 2000,
+        "max_hit": 1,
+        "timeout": 6000,
+        "next": [
+            "破碎周奖_破碎防线_关闭获得物资3"
+        ],
+        "on_error": [
+            "破碎周奖_破碎防线_点击第三个关卡奖励"
+        ]
+    },
+    "破碎周奖_破碎防线_关闭获得物资3": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "获取物资.png"
+                ],
+                "threshold": 0.8
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1208,
+                    366,
+                    1,
+                    1
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "关闭获得物资弹窗"
+        },
+        "post_wait_freezes": 800,
+        "max_hit": 1,
+        "timeout": 6000,
+        "next": [
+            "破碎周奖_破碎防线_点击第三个关卡奖励"
+        ],
+        "on_error": [
+            "破碎周奖_破碎防线_无获得物资3"
+        ]
+    },
+    "破碎周奖_破碎防线_点击第三个关卡奖励": {
+        "recognition": {
+            "type": "DirectHit",
+            "param": {
+                "roi": [
+                    205,
+                    515,
+                    200,
+                    42
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    270,
+                    536,
+                    1,
+                    1
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "查看第三个情报的关卡奖励"
+        },
+        "post_delay": 1200,
+        "max_hit": 1,
+        "timeout": 4000,
+        "next": [
+            "破碎周奖_一键领取关卡奖励3"
+        ],
+        "on_error": [
+            "破碎周奖_核对领奖结果"
+        ]
+    },
+    "破碎周奖_一键领取关卡奖励3": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    891,
+                    611,
+                    206,
+                    76
+                ],
+                "template": [
+                    "一键领取.png"
+                ],
+                "threshold": 0.8
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    963,
+                    639,
+                    60,
+                    24
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "领取第三个情报的关卡奖励"
+        },
+        "post_wait_freezes": 2000,
+        "max_hit": 1,
+        "timeout": 6000,
+        "next": [
+            "破碎周奖_破碎防线_关闭获得物资4"
+        ],
+        "on_error": [
+            "破碎周奖_核对领奖结果"
+        ]
+    },
+    "破碎周奖_破碎防线_关闭获得物资4": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": [
+                    "获取物资.png"
+                ],
+                "threshold": 0.8
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1208,
+                    366,
+                    1,
+                    1
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "关闭获得物资弹窗"
+        },
+        "post_wait_freezes": 800,
+        "max_hit": 1,
+        "timeout": 6000,
+        "next": [
+            "破碎周奖_核对领奖结果"
+        ],
+        "on_error": [
+            "破碎周奖_破碎防线_无获得物资4"
+        ]
+    },
+    "破碎周奖_破碎防线_关闭奖励预览": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    400,
+                    160,
+                    400,
+                    40
+                ],
+                "expected": [
+                    "任务达成",
+                    "任務達成",
+                    "任务奖励",
+                    "任務獎勵"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1208,
+                    366,
+                    1,
+                    1
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "关闭奖励预览"
+        },
+        "post_delay": 1500,
+        "max_hit": 1,
+        "timeout": 5000,
+        "next": [
+            "破碎周奖_破碎防线_预览未关闭",
+            "主菜单"
+        ]
+    },
+    "破碎周奖_破碎防线_预览未关闭": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    400,
+                    160,
+                    400,
+                    40
+                ],
+                "expected": [
+                    "任务达成",
+                    "任務達成",
+                    "任务奖励",
+                    "任務獎勵"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "focus": {
+            "Node.Recognition.Succeeded": "奖励预览仍然打开，改用返回键"
+        },
+        "max_hit": 1,
+        "timeout": 3000,
+        "next": [
+            "破碎周奖_破碎防线_按返回键"
+        ],
+        "on_error": [
+            "主菜单"
+        ]
+    },
+    "破碎周奖_破碎防线_按返回键": {
+        "action": {
+            "type": "ClickKey",
+            "param": {
+                "key": 4
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "按返回键关闭奖励预览"
+        },
+        "post_delay": 1500,
+        "max_hit": 1,
+        "timeout": 4000,
+        "next": [
+            "主菜单"
+        ]
+    },
+    "破碎周奖_破碎防线_向右拖1": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "极限挑战",
+                    "極限挑戰",
+                    "数据间隙",
+                    "數據間隙",
+                    "破碎防线",
+                    "破碎防線",
+                    "无尽梦魇",
+                    "無盡夢魘",
+                    "潮间勘探",
+                    "潮間勘探",
+                    "浊暗之阱",
+                    "濁暗之阱"
+                ]
+            }
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    1050,
+                    430,
+                    1,
+                    1
+                ],
+                "end": [
+                    [
+                        350,
+                        430
+                    ]
+                ],
+                "duration": 800
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "内海地图：向右移动第 1 次"
+        },
+        "post_wait_freezes": 800,
+        "max_hit": 1,
+        "timeout": 5000,
+        "next": [
+            "破碎周奖_破碎防线入口",
+            "破碎周奖_破碎防线_向右拖2",
+            "主菜单"
+        ]
+    },
+    "破碎周奖_破碎防线_向右拖2": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "极限挑战",
+                    "極限挑戰",
+                    "数据间隙",
+                    "數據間隙",
+                    "破碎防线",
+                    "破碎防線",
+                    "无尽梦魇",
+                    "無盡夢魘",
+                    "潮间勘探",
+                    "潮間勘探",
+                    "浊暗之阱",
+                    "濁暗之阱"
+                ]
+            }
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    1050,
+                    430,
+                    1,
+                    1
+                ],
+                "end": [
+                    [
+                        350,
+                        430
+                    ]
+                ],
+                "duration": 800
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "内海地图：向右移动第 2 次"
+        },
+        "post_wait_freezes": 800,
+        "max_hit": 1,
+        "timeout": 5000,
+        "next": [
+            "破碎周奖_破碎防线入口",
+            "破碎周奖_破碎防线_向右拖3",
+            "主菜单"
+        ]
+    },
+    "破碎周奖_破碎防线_向右拖3": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "极限挑战",
+                    "極限挑戰",
+                    "数据间隙",
+                    "數據間隙",
+                    "破碎防线",
+                    "破碎防線",
+                    "无尽梦魇",
+                    "無盡夢魘",
+                    "潮间勘探",
+                    "潮間勘探",
+                    "浊暗之阱",
+                    "濁暗之阱"
+                ]
+            }
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    1050,
+                    430,
+                    1,
+                    1
+                ],
+                "end": [
+                    [
+                        350,
+                        430
+                    ]
+                ],
+                "duration": 800
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "内海地图：向右移动第 3 次"
+        },
+        "post_wait_freezes": 800,
+        "max_hit": 1,
+        "timeout": 5000,
+        "next": [
+            "破碎周奖_破碎防线入口",
+            "破碎周奖_破碎防线_向右拖4",
+            "主菜单"
+        ]
+    },
+    "破碎周奖_破碎防线_向右拖4": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "极限挑战",
+                    "極限挑戰",
+                    "数据间隙",
+                    "數據間隙",
+                    "破碎防线",
+                    "破碎防線",
+                    "无尽梦魇",
+                    "無盡夢魘",
+                    "潮间勘探",
+                    "潮間勘探",
+                    "浊暗之阱",
+                    "濁暗之阱"
+                ]
+            }
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    1050,
+                    430,
+                    1,
+                    1
+                ],
+                "end": [
+                    [
+                        350,
+                        430
+                    ]
+                ],
+                "duration": 800
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "内海地图：向右移动第 4 次"
+        },
+        "post_wait_freezes": 800,
+        "max_hit": 1,
+        "timeout": 5000,
+        "next": [
+            "破碎周奖_破碎防线入口",
+            "破碎周奖_破碎防线_向右拖5",
+            "主菜单"
+        ]
+    },
+    "破碎周奖_破碎防线_向右拖5": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "极限挑战",
+                    "極限挑戰",
+                    "数据间隙",
+                    "數據間隙",
+                    "破碎防线",
+                    "破碎防線",
+                    "无尽梦魇",
+                    "無盡夢魘",
+                    "潮间勘探",
+                    "潮間勘探",
+                    "浊暗之阱",
+                    "濁暗之阱"
+                ]
+            }
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    1050,
+                    430,
+                    1,
+                    1
+                ],
+                "end": [
+                    [
+                        350,
+                        430
+                    ]
+                ],
+                "duration": 800
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "内海地图：向右移动第 5 次"
+        },
+        "post_wait_freezes": 800,
+        "max_hit": 1,
+        "timeout": 5000,
+        "next": [
+            "破碎周奖_破碎防线入口",
+            "破碎周奖_破碎防线_向右拖6",
+            "主菜单"
+        ]
+    },
+    "破碎周奖_破碎防线_向右拖6": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "极限挑战",
+                    "極限挑戰",
+                    "数据间隙",
+                    "數據間隙",
+                    "破碎防线",
+                    "破碎防線",
+                    "无尽梦魇",
+                    "無盡夢魘",
+                    "潮间勘探",
+                    "潮間勘探",
+                    "浊暗之阱",
+                    "濁暗之阱"
+                ]
+            }
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    1050,
+                    430,
+                    1,
+                    1
+                ],
+                "end": [
+                    [
+                        350,
+                        430
+                    ]
+                ],
+                "duration": 800
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "内海地图：向右移动第 6 次"
+        },
+        "post_wait_freezes": 800,
+        "max_hit": 1,
+        "timeout": 5000,
+        "next": [
+            "破碎周奖_破碎防线入口",
+            "破碎周奖_未找到入口"
+        ]
+    },
+    "破碎周奖_未找到入口": {
+        "focus": {
+            "Node.Recognition.Succeeded": "未找到破碎防线入口，本次未打开周奖励"
+        },
+        "next": ["主菜单"]
+    },
+    "破碎周奖_破碎防线入口_重试": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    80,
+                    330,
+                    1080,
+                    240
+                ],
+                "expected": [
+                    "破碎防线",
+                    "破碎防線"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target_offset": [
+                    -50,
+                    0,
+                    0,
+                    0
+                ]
+            }
+        },
+        "focus": {
+            "Node.Action.Succeeded": "再次点击内海地图上的破碎防线"
+        },
+        "post_wait_freezes": 1000,
+        "max_hit": 1,
+        "timeout": 6000,
+        "next": [
+            "破碎周奖_暗域主界面已就绪"
+        ],
+        "on_error": [
+            "主菜单"
+        ]
+    },
+    "破碎周奖_破碎防线_无获得物资1": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "timeout": 5000,
+        "next": [
+            "破碎周奖_点击暗域关卡奖励"
+        ]
+    },
+    "破碎周奖_破碎防线_无获得物资2": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "timeout": 5000,
+        "next": [
+            "破碎周奖_破碎防线_点击第二个关卡奖励"
+        ]
+    },
+    "破碎周奖_破碎防线_无获得物资3": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "timeout": 5000,
+        "next": [
+            "破碎周奖_破碎防线_点击第三个关卡奖励"
+        ]
+    },
+    "破碎周奖_破碎防线_无获得物资4": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "timeout": 5000,
+        "next": [
+            "破碎周奖_核对领奖结果"
+        ]
+    },
+    "破碎周奖_每周检查": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "BrokenRewardWeeklyGate",
+                "custom_action_param": {}
+            }
+        },
+        "next": [
+            "破碎周奖_破碎防线_奖励预览已打开",
+            "破碎周奖_暗域主界面已就绪",
+            "破碎周奖_内海_找破碎防线",
+            "破碎周奖_内海入口-破碎防线",
+            "破碎周奖_破碎防线_进狄斯",
+            "破碎周奖_破碎防线_进危机管理",
+            "[JumpBack]返回按钮",
+            "[JumpBack]主菜单"
+        ],
+        "on_error": [
+            "破碎周奖_不需要检查"
+        ]
+    },
+    "破碎周奖_不需要检查": {
+        "action": "DoNothing",
+        "next": []
+    },
+    "破碎周奖_核对领奖结果": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "BrokenRewardMarkRun",
+                "custom_action_param": {}
+            }
+        },
+        "next": [
+            "破碎周奖_破碎防线_关闭奖励预览"
+        ]
+    }
+}

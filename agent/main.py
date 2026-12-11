@@ -21,6 +21,7 @@ import gacha  # Registers the gacha-only Custom nodes.
 import inventory  # Registers read-only inventory scanning and export actions.
 import nightingale  # Registers Nightingale Assistant dynamic row click action.
 import survey  # Registers universal in-game H5 survey auto-fill action.
+import anyu_weekly  # Registers the opt-in Dark Realm gates.
 
 
 def main():

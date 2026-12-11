@@ -24,7 +24,26 @@
       "Node.Action.Succeeded": "进入监管界面，仅收取物资"
     },
     "next": [
-      "监管收菜执行"
+      "监管收菜执行",
+      "监管收菜无物资"
+    ]
+  },
+  "监管收菜无物资": {
+    "recognition": {
+      "type": "OCR",
+      "param": {
+        "roi": [30, 265, 202, 60],
+        "expected": "^加速生产$"
+      }
+    },
+    "action": {
+      "type": "DoNothing"
+    },
+    "focus": {
+      "Node.Action.Succeeded": "暂无监管物资可收，正常返回"
+    },
+    "next": [
+      "监管收菜返回主页"
     ]
   },
   "监管收菜执行": {

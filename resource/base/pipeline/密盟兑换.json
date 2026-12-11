@@ -1,0 +1,966 @@
+{
+    "密盟兑换": {
+        "timeout": 8000,
+        "next": [
+            "密盟兑换_确认页面",
+            "密盟兑换_采购办入口",
+            "密盟兑换_秘盟兑换入口",
+            "密盟兑换_玩法兑换入口",
+            "密盟兑换_采购办侧栏"
+        ],
+        "on_error": [
+            "密盟兑换_结束"
+        ]
+    },
+    "密盟兑换_确认页面": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    330,
+                    110,
+                    630,
+                    40
+                ],
+                "expected": [
+                    "秘盟兑换",
+                    "秘盟兌換"
+                ]
+            }
+        },
+        "next": [
+            "密盟兑换_换下一档"
+        ]
+    },
+    "密盟兑换_去初阶": {
+        "enabled": false,
+        "max_hit": 1,
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    432,
+                    131,
+                    1,
+                    1
+                ]
+            }
+        },
+        "post_wait_freezes": 1000,
+        "focus": {
+            "Node.Action.Succeeded": "切到初阶档"
+        },
+        "next": [
+            "密盟兑换_兑换循环"
+        ]
+    },
+    "密盟兑换_去中阶": {
+        "enabled": false,
+        "max_hit": 1,
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    625,
+                    131,
+                    1,
+                    1
+                ]
+            }
+        },
+        "post_wait_freezes": 1000,
+        "focus": {
+            "Node.Action.Succeeded": "切到中阶档"
+        },
+        "next": [
+            "密盟兑换_兑换循环"
+        ]
+    },
+    "密盟兑换_去高阶": {
+        "enabled": false,
+        "max_hit": 1,
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    842,
+                    131,
+                    1,
+                    1
+                ]
+            }
+        },
+        "post_wait_freezes": 1000,
+        "focus": {
+            "Node.Action.Succeeded": "切到高阶档"
+        },
+        "next": [
+            "密盟兑换_兑换循环"
+        ]
+    },
+    "密盟兑换_换下一档": {
+        "next": [
+            "密盟兑换_去初阶",
+            "密盟兑换_初阶右滑",
+            "密盟兑换_去中阶",
+            "密盟兑换_中阶右滑",
+            "密盟兑换_去高阶",
+            "密盟兑换_高阶右滑",
+            "密盟兑换_结束"
+        ]
+    },
+    "密盟兑换_初阶右滑": {
+        "max_hit": 1,
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    1150,
+                    560,
+                    1,
+                    1
+                ],
+                "end": [
+                    [
+                        400,
+                        560,
+                        1,
+                        1
+                    ]
+                ],
+                "duration": 500
+            }
+        },
+        "post_wait_freezes": 800,
+        "next": [
+            "密盟兑换_兑换循环"
+        ]
+    },
+    "密盟兑换_中阶右滑": {
+        "max_hit": 1,
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    1150,
+                    560,
+                    1,
+                    1
+                ],
+                "end": [
+                    [
+                        400,
+                        560,
+                        1,
+                        1
+                    ]
+                ],
+                "duration": 500
+            }
+        },
+        "post_wait_freezes": 800,
+        "next": [
+            "密盟兑换_兑换循环"
+        ]
+    },
+    "密盟兑换_高阶右滑": {
+        "max_hit": 1,
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    1150,
+                    560,
+                    1,
+                    1
+                ],
+                "end": [
+                    [
+                        400,
+                        560,
+                        1,
+                        1
+                    ]
+                ],
+                "duration": 500
+            }
+        },
+        "post_wait_freezes": 800,
+        "next": [
+            "密盟兑换_兑换循环"
+        ]
+    },
+    "密盟兑换_兑换循环": {
+        "timeout": 3000,
+        "next": [
+            "[JumpBack]密盟兑换_获得物资",
+            "密盟兑换_功绩点不足",
+            "密盟兑换_物资_狂乱精粹",
+            "密盟兑换_物资_狄斯币",
+            "密盟兑换_物资_记忆碎片",
+            "密盟兑换_物资_中阶材料补给箱",
+            "密盟兑换_物资_高阶材料补给箱",
+            "密盟兑换_物资_低阶材料补给箱",
+            "密盟兑换_物资_技能模组Ⅰ",
+            "密盟兑换_物资_技能模组Ⅱ",
+            "密盟兑换_物资_技能模组Ⅲ"
+        ],
+        "on_error": [
+            "密盟兑换_换下一档"
+        ]
+    },
+    "密盟兑换_物资_狂乱精粹": {
+        "enabled": false,
+        "max_hit": 6,
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    425,
+                    220,
+                    770,
+                    395
+                ],
+                "template": "密盟兑换/狂乱精粹.png",
+                "threshold": 0.9,
+                "order_by": "Score",
+                "index": 0
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 800,
+        "timeout": 4000,
+        "focus": {
+            "Node.Action.Succeeded": "兑换狂乱精粹"
+        },
+        "next": [
+            "密盟兑换_数量拉满"
+        ],
+        "on_error": [
+            "密盟兑换_关闭详情弹窗"
+        ]
+    },
+    "密盟兑换_物资_狄斯币": {
+        "enabled": false,
+        "max_hit": 6,
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    425,
+                    220,
+                    770,
+                    395
+                ],
+                "template": "密盟兑换/狄斯币.png",
+                "threshold": 0.9,
+                "order_by": "Score",
+                "index": 0
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 800,
+        "timeout": 4000,
+        "focus": {
+            "Node.Action.Succeeded": "兑换狄斯币"
+        },
+        "next": [
+            "密盟兑换_数量拉满"
+        ],
+        "on_error": [
+            "密盟兑换_关闭详情弹窗"
+        ]
+    },
+    "密盟兑换_物资_记忆碎片": {
+        "enabled": false,
+        "max_hit": 6,
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    425,
+                    220,
+                    770,
+                    395
+                ],
+                "template": "密盟兑换/记忆碎片.png",
+                "threshold": 0.9,
+                "order_by": "Score",
+                "index": 0
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 800,
+        "timeout": 4000,
+        "focus": {
+            "Node.Action.Succeeded": "兑换记忆碎片"
+        },
+        "next": [
+            "密盟兑换_数量拉满"
+        ],
+        "on_error": [
+            "密盟兑换_关闭详情弹窗"
+        ]
+    },
+    "密盟兑换_物资_中阶材料补给箱": {
+        "enabled": false,
+        "max_hit": 6,
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    425,
+                    220,
+                    770,
+                    395
+                ],
+                "template": "密盟兑换/中阶材料补给箱.png",
+                "threshold": 0.9,
+                "order_by": "Score",
+                "index": 0
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 800,
+        "timeout": 4000,
+        "focus": {
+            "Node.Action.Succeeded": "兑换中阶材料补给箱"
+        },
+        "next": [
+            "密盟兑换_数量拉满"
+        ],
+        "on_error": [
+            "密盟兑换_关闭详情弹窗"
+        ]
+    },
+    "密盟兑换_物资_高阶材料补给箱": {
+        "enabled": false,
+        "max_hit": 6,
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    425,
+                    220,
+                    770,
+                    395
+                ],
+                "template": "密盟兑换/高阶材料补给箱.png",
+                "threshold": 0.9,
+                "order_by": "Score",
+                "index": 0
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 800,
+        "timeout": 4000,
+        "focus": {
+            "Node.Action.Succeeded": "兑换高阶材料补给箱"
+        },
+        "next": [
+            "密盟兑换_数量拉满"
+        ],
+        "on_error": [
+            "密盟兑换_关闭详情弹窗"
+        ]
+    },
+    "密盟兑换_物资_低阶材料补给箱": {
+        "enabled": false,
+        "max_hit": 6,
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    425,
+                    220,
+                    770,
+                    395
+                ],
+                "template": "密盟兑换/低阶材料补给箱.png",
+                "threshold": 0.9,
+                "order_by": "Score",
+                "index": 0
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 800,
+        "timeout": 4000,
+        "focus": {
+            "Node.Action.Succeeded": "兑换低阶材料补给箱"
+        },
+        "next": [
+            "密盟兑换_数量拉满"
+        ],
+        "on_error": [
+            "密盟兑换_关闭详情弹窗"
+        ]
+    },
+    "密盟兑换_物资_技能模组Ⅰ": {
+        "enabled": false,
+        "max_hit": 6,
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    425,
+                    220,
+                    770,
+                    395
+                ],
+                "template": "密盟兑换/技能模组Ⅰ.png",
+                "threshold": 0.9,
+                "order_by": "Score",
+                "index": 0
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 800,
+        "timeout": 4000,
+        "focus": {
+            "Node.Action.Succeeded": "兑换技能模组Ⅰ"
+        },
+        "next": [
+            "密盟兑换_数量拉满"
+        ],
+        "on_error": [
+            "密盟兑换_关闭详情弹窗"
+        ]
+    },
+    "密盟兑换_物资_技能模组Ⅱ": {
+        "enabled": false,
+        "max_hit": 6,
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    425,
+                    220,
+                    770,
+                    395
+                ],
+                "template": "密盟兑换/技能模组Ⅱ.png",
+                "threshold": 0.9,
+                "order_by": "Score",
+                "index": 0
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 800,
+        "timeout": 4000,
+        "focus": {
+            "Node.Action.Succeeded": "兑换技能模组Ⅱ"
+        },
+        "next": [
+            "密盟兑换_数量拉满"
+        ],
+        "on_error": [
+            "密盟兑换_关闭详情弹窗"
+        ]
+    },
+    "密盟兑换_物资_技能模组Ⅲ": {
+        "enabled": false,
+        "max_hit": 6,
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    425,
+                    220,
+                    770,
+                    395
+                ],
+                "template": "密盟兑换/技能模组Ⅲ.png",
+                "threshold": 0.9,
+                "order_by": "Score",
+                "index": 0
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 800,
+        "timeout": 4000,
+        "focus": {
+            "Node.Action.Succeeded": "兑换技能模组Ⅲ"
+        },
+        "next": [
+            "密盟兑换_数量拉满"
+        ],
+        "on_error": [
+            "密盟兑换_关闭详情弹窗"
+        ]
+    },
+    "密盟兑换_数量拉满": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    660,
+                    455,
+                    140,
+                    45
+                ],
+                "template": "密盟兑换/数量减号.png",
+                "threshold": 0.9,
+                "order_by": "Score",
+                "index": 0
+            }
+        },
+        "action": "DoNothing",
+        "next": [],
+        "focus": {
+            "Node.Action.Succeeded": "试走完成：停在详情，没有兑换"
+        }
+    },
+    "密盟兑换_购买": {
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    962,
+                    564,
+                    1,
+                    1
+                ]
+            }
+        },
+        "post_delay": 1200,
+        "timeout": 4000,
+        "focus": {
+            "Node.Action.Succeeded": "确认购买"
+        },
+        "next": [
+            "密盟兑换_获得物资"
+        ],
+        "on_error": [
+            "密盟兑换_关闭详情弹窗"
+        ],
+        "enabled": false
+    },
+    "密盟兑换_获得物资": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    480,
+                    80,
+                    320,
+                    140
+                ],
+                "expected": [
+                    "获得物资",
+                    "獲得物資"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    640,
+                    650,
+                    1,
+                    1
+                ]
+            }
+        },
+        "post_delay": 800,
+        "focus": {
+            "Node.Action.Succeeded": "关闭获得物资"
+        }
+    },
+    "密盟兑换_关闭详情弹窗": {
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    1220,
+                    400,
+                    1,
+                    1
+                ]
+            }
+        },
+        "post_delay": 500,
+        "focus": {
+            "Node.Action.Succeeded": "关闭物资详情"
+        }
+    },
+    "密盟兑换_功绩点不足": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    420,
+                    280,
+                    440,
+                    180
+                ],
+                "expected": [
+                    "功绩点不足",
+                    "功績點不足"
+                ]
+            }
+        },
+        "next": [
+            "密盟兑换_结束"
+        ]
+    },
+    "密盟兑换_结束": {
+        "next": [
+            "主菜单",
+            "[JumpBack]返回按钮",
+            "[JumpBack]关闭界面"
+        ]
+    },
+    "密盟兑换_采购办入口": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    981,
+                    528,
+                    115,
+                    89
+                ],
+                "expected": [
+                    "采购办"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 2000,
+        "timeout": 8000,
+        "focus": {
+            "Node.Action.Succeeded": "进入采购办"
+        },
+        "next": [
+            "密盟兑换_秘盟兑换入口",
+            "密盟兑换_玩法兑换入口",
+            "密盟兑换_采购办侧栏"
+        ]
+    },
+    "密盟兑换_玩法兑换入口": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    25,
+                    77,
+                    245,
+                    620
+                ],
+                "expected": "^\\s*玩法\\s*[兑兌]\\s*[换換]\\s*$"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 1000,
+        "timeout": 8000,
+        "focus": {
+            "Node.Action.Succeeded": "进入玩法兑换"
+        },
+        "next": [
+            "密盟兑换_秘盟兑换入口",
+            "密盟兑换_查找秘盟_向下"
+        ]
+    },
+    "密盟兑换_秘盟兑换入口": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    25,
+                    77,
+                    245,
+                    620
+                ],
+                "expected": "^\\s*[秘密]盟\\s*[兑兌]\\s*[换換]\\s*$"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_wait_freezes": 1000,
+        "timeout": 8000,
+        "focus": {
+            "Node.Action.Succeeded": "进入秘盟兑换"
+        },
+        "next": [
+            "密盟兑换_确认页面"
+        ]
+    },
+    "密盟兑换_采购办侧栏": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    25,
+                    77,
+                    245,
+                    620
+                ],
+                "expected": [
+                    "采购推荐|採購推薦",
+                    "精选礼包|精選禮包",
+                    "装束订购|裝束訂購",
+                    "兑换中心|兌換中心",
+                    "活动兑换|活動兌換",
+                    "战勋兑换|戰勳兌換",
+                    "样本兑换|樣本兌換",
+                    "数隙商栈|數隙商棧"
+                ]
+            }
+        },
+        "action": "DoNothing",
+        "timeout": 1000,
+        "next": [
+            "密盟兑换_秘盟兑换入口",
+            "密盟兑换_玩法兑换入口",
+            "密盟兑换_查找玩法_向下"
+        ]
+    },
+    "密盟兑换_查找玩法_向下": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    25,
+                    77,
+                    245,
+                    620
+                ],
+                "expected": [
+                    "采购推荐|採購推薦",
+                    "精选礼包|精選禮包",
+                    "装束订购|裝束訂購",
+                    "兑换中心|兌換中心",
+                    "活动兑换|活動兌換",
+                    "战勋兑换|戰勳兌換",
+                    "样本兑换|樣本兌換",
+                    "数隙商栈|數隙商棧",
+                    "^\\s*玩法\\s*[兑兌]\\s*[换換]\\s*$"
+                ]
+            }
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    134,
+                    604,
+                    1,
+                    1
+                ],
+                "end": [
+                    [
+                        134,
+                        281,
+                        1,
+                        1
+                    ]
+                ],
+                "duration": 480
+            }
+        },
+        "post_delay": 350,
+        "rate_limit": 250,
+        "timeout": 1200,
+        "max_hit": 3,
+        "focus": {
+            "Node.Action.Succeeded": "在采购办左栏向下找玩法兑换"
+        },
+        "next": [
+            "密盟兑换_秘盟兑换入口",
+            "密盟兑换_玩法兑换入口",
+            "密盟兑换_查找玩法_向下",
+            "密盟兑换_查找玩法_向上"
+        ]
+    },
+    "密盟兑换_查找玩法_向上": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    25,
+                    77,
+                    245,
+                    620
+                ],
+                "expected": [
+                    "采购推荐|採購推薦",
+                    "精选礼包|精選禮包",
+                    "装束订购|裝束訂購",
+                    "兑换中心|兌換中心",
+                    "活动兑换|活動兌換",
+                    "战勋兑换|戰勳兌換",
+                    "样本兑换|樣本兌換",
+                    "数隙商栈|數隙商棧",
+                    "^\\s*玩法\\s*[兑兌]\\s*[换換]\\s*$"
+                ]
+            }
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    134,
+                    281,
+                    1,
+                    1
+                ],
+                "end": [
+                    [
+                        134,
+                        604,
+                        1,
+                        1
+                    ]
+                ],
+                "duration": 480
+            }
+        },
+        "post_delay": 350,
+        "rate_limit": 250,
+        "timeout": 1200,
+        "max_hit": 5,
+        "focus": {
+            "Node.Action.Succeeded": "在采购办左栏向上找玩法兑换"
+        },
+        "next": [
+            "密盟兑换_秘盟兑换入口",
+            "密盟兑换_玩法兑换入口",
+            "密盟兑换_查找玩法_向上"
+        ]
+    },
+    "密盟兑换_查找秘盟_向下": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    25,
+                    77,
+                    245,
+                    620
+                ],
+                "expected": [
+                    "采购推荐|採購推薦",
+                    "精选礼包|精選禮包",
+                    "装束订购|裝束訂購",
+                    "兑换中心|兌換中心",
+                    "活动兑换|活動兌換",
+                    "战勋兑换|戰勳兌換",
+                    "样本兑换|樣本兌換",
+                    "数隙商栈|數隙商棧",
+                    "^\\s*玩法\\s*[兑兌]\\s*[换換]\\s*$"
+                ]
+            }
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    134,
+                    604,
+                    1,
+                    1
+                ],
+                "end": [
+                    [
+                        134,
+                        281,
+                        1,
+                        1
+                    ]
+                ],
+                "duration": 480
+            }
+        },
+        "post_delay": 350,
+        "rate_limit": 250,
+        "timeout": 1200,
+        "max_hit": 3,
+        "focus": {
+            "Node.Action.Succeeded": "在采购办左栏向下找秘盟兑换"
+        },
+        "next": [
+            "密盟兑换_秘盟兑换入口",
+            "密盟兑换_查找秘盟_向下",
+            "密盟兑换_查找秘盟_向上"
+        ]
+    },
+    "密盟兑换_查找秘盟_向上": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    25,
+                    77,
+                    245,
+                    620
+                ],
+                "expected": [
+                    "采购推荐|採購推薦",
+                    "精选礼包|精選禮包",
+                    "装束订购|裝束訂購",
+                    "兑换中心|兌換中心",
+                    "活动兑换|活動兌換",
+                    "战勋兑换|戰勳兌換",
+                    "样本兑换|樣本兌換",
+                    "数隙商栈|數隙商棧",
+                    "^\\s*玩法\\s*[兑兌]\\s*[换換]\\s*$"
+                ]
+            }
+        },
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    134,
+                    281,
+                    1,
+                    1
+                ],
+                "end": [
+                    [
+                        134,
+                        604,
+                        1,
+                        1
+                    ]
+                ],
+                "duration": 480
+            }
+        },
+        "post_delay": 350,
+        "rate_limit": 250,
+        "timeout": 1200,
+        "max_hit": 5,
+        "focus": {
+            "Node.Action.Succeeded": "在采购办左栏向上找秘盟兑换"
+        },
+        "next": [
+            "密盟兑换_秘盟兑换入口",
+            "密盟兑换_查找秘盟_向上"
+        ]
+    }
+}

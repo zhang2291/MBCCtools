@@ -122,9 +122,330 @@
       "resource": [
         "官服"
       ]
+    },
+    {
+      "name": "秘盟兑换",
+      "entry": "密盟兑换",
+      "option": [
+        "秘盟兑换运行方式",
+        "兑换档位",
+        "兑换物资"
+      ],
+      "doc": "从主菜单打开采购办 → 玩法兑换 → 秘盟兑换；也可从兑换页直接开始。先指定档位和物资。默认「试走，不兑换」，打开首个命中的物资详情后停住，不点购买。只有选「实际兑换」才会购买；每项按当月限购数量买满，先确认功绩点预算。",
+      "default_check": false,
+      "resource": [
+        "官服"
+      ]
+    },
+    {
+      "name": "暗域自动重开",
+      "entry": "暗域自动重开",
+      "option": [
+        "运行门闩"
+      ],
+      "doc": "官服可选任务，需要先保存至少一支编队。默认仅周一运行，每周一次；另外可以手动选「本周一次，不限星期」或「手动重跑，忽略周记录」。会消耗暗域参与次数，完整流程为三张情报各重开三次后放弃一次，建议至少剩余 12 次。只在三组动作均完成后写入本周记录；失败或提前退出不记完成。",
+      "default_check": false,
+      "resource": [
+        "官服"
+      ]
+    },
+    {
+      "name": "破碎防线周奖励",
+      "entry": "破碎防线周奖励",
+      "option": [
+        "破碎防线周奖励模式"
+      ],
+      "default_check": false,
+      "resource": [
+        "官服"
+      ],
+      "doc": "可单独勾选放进日常队列，只领奖、不进战斗。默认北京时间周一检查，同周确认到实际领奖并走完检查后，下次在进页面前跳过。其他日期或识别不清则不写周记录。「试走，不领奖」可以手动检查到奖励预览。「强制重跑（实际领奖）」不检查星期和本周记录，有可领奖励就领取。"
     }
   ],
   "option": {
+    "破碎防线周奖励模式": {
+      "type": "select",
+      "default_case": "每周领奖",
+      "cases": [
+        {
+          "name": "每周领奖",
+          "pipeline_override": {}
+        },
+        {
+          "name": "强制重跑（实际领奖）",
+          "pipeline_override": {
+            "破碎周奖_每周检查": {
+              "action": {
+                "type": "DoNothing"
+              }
+            },
+            "破碎周奖_暗域主界面已就绪": {
+              "next": [
+                "破碎周奖_点击暗域左下角奖励"
+              ]
+            }
+          }
+        },
+        {
+          "name": "试走，不领奖",
+          "pipeline_override": {
+            "破碎周奖_每周检查": {
+              "action": {
+                "type": "DoNothing"
+              }
+            },
+            "破碎周奖_暗域主界面已就绪": {
+              "next": [
+                "破碎周奖_点击暗域左下角奖励"
+              ]
+            },
+            "破碎周奖_破碎防线_奖励预览已打开": {
+              "next": [],
+              "focus": {
+                "Node.Action.Succeeded": "试走完成：到了奖励预览，没有领奖"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "兑换档位": {
+      "type": "checkbox",
+      "default_case": [
+        "初阶"
+      ],
+      "cases": [
+        {
+          "name": "初阶",
+          "pipeline_override": {
+            "密盟兑换_去初阶": {
+              "enabled": true
+            }
+          }
+        },
+        {
+          "name": "中阶",
+          "pipeline_override": {
+            "密盟兑换_去中阶": {
+              "enabled": true
+            }
+          }
+        },
+        {
+          "name": "高阶",
+          "pipeline_override": {
+            "密盟兑换_去高阶": {
+              "enabled": true
+            }
+          }
+        }
+      ],
+      "description": "默认只选初阶。实际兑换时，多个勾选档位的限购各自计算。"
+    },
+    "兑换物资": {
+      "type": "checkbox",
+      "cases": [
+        {
+          "name": "狂乱精粹",
+          "icon": "image/密盟兑换/狂乱精粹.png",
+          "pipeline_override": {
+            "密盟兑换_物资_狂乱精粹": {
+              "enabled": true
+            }
+          }
+        },
+        {
+          "name": "狄斯币",
+          "icon": "image/密盟兑换/狄斯币.png",
+          "pipeline_override": {
+            "密盟兑换_物资_狄斯币": {
+              "enabled": true
+            }
+          }
+        },
+        {
+          "name": "记忆碎片",
+          "icon": "image/密盟兑换/记忆碎片.png",
+          "pipeline_override": {
+            "密盟兑换_物资_记忆碎片": {
+              "enabled": true
+            }
+          }
+        },
+        {
+          "name": "中阶材料补给箱",
+          "icon": "image/密盟兑换/中阶材料补给箱.png",
+          "pipeline_override": {
+            "密盟兑换_物资_中阶材料补给箱": {
+              "enabled": true
+            }
+          }
+        },
+        {
+          "name": "高阶材料补给箱",
+          "icon": "image/密盟兑换/高阶材料补给箱.png",
+          "pipeline_override": {
+            "密盟兑换_物资_高阶材料补给箱": {
+              "enabled": true
+            }
+          }
+        },
+        {
+          "name": "低阶材料补给箱",
+          "icon": "image/密盟兑换/低阶材料补给箱.png",
+          "pipeline_override": {
+            "密盟兑换_物资_低阶材料补给箱": {
+              "enabled": true
+            }
+          }
+        },
+        {
+          "name": "技能模组Ⅰ",
+          "icon": "image/密盟兑换/技能模组Ⅰ.png",
+          "pipeline_override": {
+            "密盟兑换_物资_技能模组Ⅰ": {
+              "enabled": true
+            }
+          }
+        },
+        {
+          "name": "技能模组Ⅱ",
+          "icon": "image/密盟兑换/技能模组Ⅱ.png",
+          "pipeline_override": {
+            "密盟兑换_物资_技能模组Ⅱ": {
+              "enabled": true
+            }
+          }
+        },
+        {
+          "name": "技能模组Ⅲ",
+          "icon": "image/密盟兑换/技能模组Ⅲ.png",
+          "pipeline_override": {
+            "密盟兑换_物资_技能模组Ⅲ": {
+              "enabled": true
+            }
+          }
+        }
+      ],
+      "description": "白名单默认空。试走只打开第一项匹配物资；实际兑换会按勾选物资和档位依次买到每项月限额。",
+      "default_case": []
+    },
+    "秘盟兑换运行方式": {
+      "type": "select",
+      "default_case": "试走，不兑换",
+      "cases": [
+        {
+          "name": "试走，不兑换",
+          "pipeline_override": {}
+        },
+        {
+          "name": "实际兑换",
+          "pipeline_override": {
+            "密盟兑换_兑换循环": {
+              "next": [
+                "[JumpBack]密盟兑换_获得物资",
+                "密盟兑换_功绩点不足",
+                "[JumpBack]密盟兑换_物资_狂乱精粹",
+                "[JumpBack]密盟兑换_物资_狄斯币",
+                "[JumpBack]密盟兑换_物资_记忆碎片",
+                "[JumpBack]密盟兑换_物资_中阶材料补给箱",
+                "[JumpBack]密盟兑换_物资_高阶材料补给箱",
+                "[JumpBack]密盟兑换_物资_低阶材料补给箱",
+                "[JumpBack]密盟兑换_物资_技能模组Ⅰ",
+                "[JumpBack]密盟兑换_物资_技能模组Ⅱ",
+                "[JumpBack]密盟兑换_物资_技能模组Ⅲ"
+              ]
+            },
+            "密盟兑换_数量拉满": {
+              "action": {
+                "type": "Swipe",
+                "param": {
+                  "begin": [
+                    790,
+                    481,
+                    1,
+                    1
+                  ],
+                  "end": [
+                    [
+                      1010,
+                      481,
+                      1,
+                      1
+                    ]
+                  ],
+                  "duration": 600
+                }
+              },
+              "post_wait_freezes": 300,
+              "focus": {
+                "Node.Action.Succeeded": "数量拉满"
+              },
+              "next": [
+                "密盟兑换_购买"
+              ]
+            },
+            "密盟兑换_购买": {
+              "enabled": true
+            }
+          }
+        }
+      ],
+      "description": "试走停在详情弹窗，不拉满也不购买。实际兑换会花费秘盟功绩点，每项买到月限额。"
+    },
+    "运行门闩": {
+      "type": "select",
+      "default_case": "仅周一，每周一次",
+      "cases": [
+        {
+          "name": "仅周一，每周一次",
+          "pipeline_override": {}
+        },
+        {
+          "name": "本周一次，不限星期",
+          "pipeline_override": {
+            "暗域_周一门闩": {
+              "action": {
+                "type": "DoNothing"
+              }
+            }
+          }
+        },
+        {
+          "name": "手动重跑，忽略周记录",
+          "pipeline_override": {
+            "暗域_周一门闩": {
+              "action": {
+                "type": "DoNothing"
+              }
+            },
+            "暗域_入口门闩": {
+              "action": {
+                "type": "Custom",
+                "param": {
+                  "custom_action": "AnyuWeeklyGate",
+                  "custom_action_param": {
+                    "force": true
+                  }
+                }
+              }
+            },
+            "暗域_每周门闩": {
+              "action": {
+                "type": "Custom",
+                "param": {
+                  "custom_action": "AnyuWeeklyGate",
+                  "custom_action_param": {
+                    "force": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "description": "按官服北京时间 ISO 周保存。手动重跑会跳过周记录和星期限制，仍会实际消耗次数。"
+    },
     "派遣区域": {
       "cases": [
         {
