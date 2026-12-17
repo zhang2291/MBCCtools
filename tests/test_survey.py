@@ -20,7 +20,7 @@ def _blank_survey_bgr(h=720, w=1280):
 
 
 class SurveyTests(unittest.TestCase):
-    def _run_frames(self, frames, rating_rows=(), max_steps=8):
+    def _run_frames(self, frames, rating_rows=()):
         events = []
         sequence = iter(frames)
         controller = Mock()
@@ -37,7 +37,7 @@ class SurveyTests(unittest.TestCase):
         controller.post_screencap.return_value.wait.side_effect = capture
         controller.post_click.side_effect = lambda x, y: SimpleNamespace(wait=lambda: click(x, y))
         context = SimpleNamespace(tasker=SimpleNamespace(stopping=False, controller=controller))
-        argv = SimpleNamespace(custom_action_param={"max_steps": max_steps})
+        argv = SimpleNamespace(custom_action_param={})
         header = {"text": "Survey", "box": [570, 5, 100, 24], "score": .99}
         with patch.object(survey, "_ocr_items", side_effect=lambda *_: [header, *controller.items]), \
                 patch.object(survey, "find_rating_rows", side_effect=list(rating_rows) or None, return_value=[]), \
@@ -182,6 +182,48 @@ class SurveyTests(unittest.TestCase):
         self.assertFalse(result)
         self.assertEqual([("capture",)], events)
 
+    def test_resume_waits_while_previous_modal_overlays_the_new_page(self):
+        def item(text, box):
+            return {"text": text, "box": box, "score": .99}
+        modal = [
+            item("次作答?", [493, 360, 61, 23]),
+            item("您之前已经回答了部分题目，是否继续上", [494, 338, 282, 23]),
+            item("取消", [536, 419, 42, 25]),
+            item("确认", [701, 419, 41, 25]),
+        ]
+        frame = _blank_survey_bgr()
+        frame[525:570, 580:700] = (35, 10, 200)
+        background = [
+            item("若您在填写过程中关闭问卷或退出游戏，可在主界面选择继续上次作答。", [76, 393, 677, 19]),
+            item("下一页", [613, 541, 56, 25]),
+        ]
+        result, events = self._run_frames([
+            (frame, modal),
+            (frame, [*background, *modal]),
+            # The same buttons can outlast their text during the fade.
+            (frame, [*background, *modal[-2:]]),
+            (frame, background),
+            (frame, [item("提交成功", [400, 200, 100, 20])]),
+        ])
+        self.assertTrue(result)
+        self.assertEqual([("click", 721, 431), ("click", 641, 553)],
+                         [event for event in events if event[0] == "click"])
+
+    def test_background_resume_explanation_does_not_authorize_unknown_popup(self):
+        frame = _blank_survey_bgr()
+        items = [
+            {"text": text, "box": box, "score": .99}
+            for text, box in [
+                ("若要继续上次作答，可在主界面打开问卷", [76, 393, 677, 19]),
+                ("确认退出", [520, 344, 210, 22]),
+                ("确认", [699, 419, 40, 24]),
+                ("取消", [536, 419, 42, 25]),
+            ]
+        ]
+        result, events = self._run_frames([(frame, items)])
+        self.assertFalse(result)
+        self.assertEqual([("capture",)], events)
+
     def test_submit_uses_fresh_coordinates_and_waits_for_receipt(self):
         def submit(x):
             frame = _blank_survey_bgr()
@@ -202,9 +244,37 @@ class SurveyTests(unittest.TestCase):
         frame[545:605, 545:715] = (35, 10, 200)
         button = {"text": "提交问卷", "box": [590, 560, 80, 24], "score": .99}
         banner = {"text": "感谢您的参与，奖励将通过邮件发放", "box": [230, 180, 300, 24], "score": .99}
-        result, events = self._run_frames([(frame, [banner, button])] * 3, max_steps=3)
+        result, events = self._run_frames([(frame, [banner, button])] * 8)
         self.assertFalse(result)
         self.assertEqual([("click", 630, 572)], [event for event in events if event[0] == "click"])
+
+    def test_long_questionnaire_ends_on_submission_not_step_count(self):
+        def frame(shade):
+            image = _blank_survey_bgr()
+            image[140:330, 200:900] = shade
+            image[545:605, 545:715] = (35, 10, 200)
+            return image
+
+        images = [frame(240), frame(190)]
+        next_button = {"text": "下一页", "box": [590, 560, 80, 24], "score": .99}
+        submit = dict(next_button, text="提交问卷")
+        receipt = {"text": "问卷已提交", "box": [400, 220, 125, 25], "score": .99}
+        frames = [
+            (images[i % 2], [dict(text=f"第 {i + 1} 页", box=[400, 180, 90, 20]), next_button])
+            for i in range(125)
+        ]
+        frames += [(images[1], [submit]), (_blank_survey_bgr(), [receipt])]
+        result, events = self._run_frames(frames)
+        self.assertTrue(result)
+        self.assertEqual(126, sum(event[0] == "click" for event in events))
+
+    def test_unchanged_next_page_stops_without_submitting(self):
+        frame = _blank_survey_bgr()
+        frame[545:605, 545:715] = (35, 10, 200)
+        next_button = {"text": "下一页", "box": [590, 560, 80, 24], "score": .99}
+        result, events = self._run_frames([(frame, [next_button])] * 4)
+        self.assertFalse(result)
+        self.assertEqual(1, sum(event[0] == "click" for event in events))
 
     def test_interface_registers_manual_survey_task(self):
         interface = json.loads((ROOT / "interface.json").read_text(encoding="utf-8"))
@@ -213,7 +283,9 @@ class SurveyTests(unittest.TestCase):
         self.assertFalse(task["default_check"])
         pipeline = json.loads((ROOT / "resource/base/pipeline/问卷调查.json").read_text(encoding="utf-8"))
         self.assertIn("问卷_自动作答", pipeline)
-        self.assertEqual("SurveyAutoFill", pipeline["问卷_自动作答"]["action"]["param"]["custom_action"])
+        params = pipeline["问卷_自动作答"]["action"]["param"]
+        self.assertEqual("SurveyAutoFill", params["custom_action"])
+        self.assertNotIn("max_steps", params["custom_action_param"])
 
 
 if __name__ == "__main__":

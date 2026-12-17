@@ -109,8 +109,7 @@
             "param": {
                 "custom_action": "SurveyAutoFill",
                 "custom_action_param": {
-                    "default_rating": 4,
-                    "max_steps": 120
+                    "default_rating": 4
                 }
             }
         },

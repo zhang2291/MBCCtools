@@ -649,6 +649,26 @@ def _exact_text(items, labels):
     return matches[0] if len(matches) == 1 else None
 
 
+def _dialog_prompt(items, confirm, cancel, width, height):
+    """Separate the modal's prompt from the page still visible behind it."""
+    if confirm is None or cancel is None:
+        return ""
+    x, y, w, h = confirm["box"]
+    cx, cy, cw, ch = cancel["box"]
+    gap = x + w / 2 - (cx + cw / 2)
+    if not width * .04 <= gap <= width * .30 or abs(y + h / 2 - cy - ch / 2) > height * .04:
+        return ""
+    left, right, buttons_y = cx - width * .09, x + w + width * .09, min(y, cy)
+    body = [
+        item for item in items
+        if left <= item["box"][0] and item["box"][0] + item["box"][2] <= right
+        and buttons_y - height * .24 <= item["box"][1]
+        and item["box"][1] + item["box"][3] <= buttons_y + height * .01
+    ]
+    body.sort(key=lambda item: (item["box"][1], item["box"][0]))
+    return "".join(_label(item) for item in body)
+
+
 def _survey_body(context, image):
     if not is_survey_webview(image):
         return None
@@ -712,7 +732,6 @@ class SurveyAutoFill(CustomAction):
 
     def run(self, context, argv):
         param = _parse_param(argv)
-        max_steps = int(param.get("max_steps", 120))
         default_rating = int(param.get("default_rating", 4))
         tasker = context.tasker
         ctrl = tasker.controller
@@ -733,12 +752,15 @@ class SurveyAutoFill(CustomAction):
         submit_wait = 0
         waiting_submission = False
         confirmed_submission = False
+        resume_wait = 0
         validation_attempts = 0
         unchanged_after_click = 0
         scroll_frame = None
         last_click = None
 
-        for _ in range(max_steps):
+        # A long survey is normal. End on a verified receipt or a local
+        # failure (no progress, invalid page, input error, or user stop).
+        while True:
             if stopped():
                 return False
             captured = ctrl.post_screencap().wait()
@@ -770,9 +792,9 @@ class SurveyAutoFill(CustomAction):
 
             confirm = _exact_text(items, CONFIRM_DIALOG_BUTTONS)
             cancel = _exact_text(items, CANCEL_DIALOG_BUTTONS)
-            resume = any(word in page_text for word in RESUME_PROMPT_KEYWORDS)
-            if any(word in page_text for word in ("关闭问卷", "退出游戏", "可在主界面")):
-                resume = False
+            dialog_text = _dialog_prompt(items, confirm, cancel, w, h)
+            close_prompt = any(word in dialog_text for word in ("关闭问卷", "退出游戏", "可在主界面"))
+            resume = not close_prompt and any(word in dialog_text for word in RESUME_PROMPT_KEYWORDS)
             validation = _validation_error(items, image)
             action = None
             if waiting_submission:
@@ -794,10 +816,24 @@ class SurveyAutoFill(CustomAction):
                     time.sleep(.5)
                     continue
 
-            if action is None and confirm and resume:
-                action = ("继续上次作答", confirm["box"])
-            elif action is None and confirm and cancel:
-                return unfinished("检测到未确认用途的弹窗，请手动处理")
+            if action is None and confirm and cancel:
+                x, y, width, height = confirm["box"]
+                same_resume = (last_click and last_click[0] == "继续上次作答" and not close_prompt
+                               and abs(x + width // 2 - last_click[1][0]) <= w * .02
+                               and abs(y + height // 2 - last_click[1][1]) <= h * .03)
+                if same_resume:
+                    # The next question can paint behind the old popup for a
+                    # few frames. Wait for it to close; don't click it twice.
+                    resume_wait += 1
+                    if resume_wait >= 8:
+                        return unfinished("继续作答的弹窗没有关闭")
+                    time.sleep(.35)
+                    continue
+                if resume:
+                    action = ("继续上次作答", confirm["box"])
+                else:
+                    return unfinished("检测到未确认用途的弹窗，请手动处理")
+            resume_wait = 0
 
             start = find_crimson_button(items, image, START_KEYWORDS) if action is None else None
             if start:
@@ -879,5 +915,3 @@ class SurveyAutoFill(CustomAction):
             if not scrolled.succeeded:
                 return unfinished("滚动失败")
             time.sleep(.65)
-
-        return unfinished(f"已达到 {max_steps} 步上限")
