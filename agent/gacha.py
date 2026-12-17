@@ -17,6 +17,7 @@ import re
 import sys
 import time
 import uuid
+import tempfile
 
 try:
     import cv2
@@ -30,16 +31,25 @@ from maa.pipeline import JOCR, JRecognitionType, JTemplateMatch
 
 
 try:
-    from gacha_common import OCR_NAME_ALIASES, _normalize_name, archive_lock, canonical_gacha_key
+    from gacha_common import KNOWN_SINNERS, OCR_NAME_ALIASES, _normalize_name, archive_lock, canonical_gacha_key
+    from gacha_reconcile import Reconcile, TIERS, display_name, second
 except ModuleNotFoundError as error:
     if error.name != "gacha_common":
         raise
-    from agent.gacha_common import OCR_NAME_ALIASES, _normalize_name, archive_lock, canonical_gacha_key
+    from agent.gacha_common import KNOWN_SINNERS, OCR_NAME_ALIASES, _normalize_name, archive_lock, canonical_gacha_key
+    from agent.gacha_reconcile import Reconcile, TIERS, display_name, second
 
 
 def _log(msg):
     # AgentServer 由 UI 以子进程方式拉起，stderr 会进 UI 日志
     print(f"[MBCCtools-agent] {msg}", file=sys.stderr, flush=True)
+
+
+def _gacha_debug(session, event, **fields):
+    if os.environ.get("MBCC_GACHA_DEBUG") != "1":
+        return
+    counts = " ".join(f"{key}={value}" for key, value in fields.items())
+    _log(f"[gacha-debug] run={session.collection_id[:8]} {event} {counts}")
 
 
 def _parse_param(argv):
@@ -81,32 +91,7 @@ def _as_point(value, default):
 
 # 禁闭者静态稀有度映射字典（涵盖狂/危/普已知角色，用于混合校验与加速）
 # 纯净字典，只收录标准规范角色全名
-KNOWN_SINNERS = {
-    # 狂级 (SSR)
-    "诺克斯": "狂", "哈梅尔": "狂", "卓娅": "狂", "白逸": "狂", "兰利": "狂", "迪蒙": "狂",
-    "伊琳娜": "狂", "夏音": "狂", "观星者": "狂", "娜恰": "狂", "恩菲尔": "狂", "黛伦": "狂",
-    "嗷呜": "狂", "爱缇": "狂", "渡鸦": "狂", "卡门奈特": "狂", "罗睺": "狂", "可可莉克": "狂",
-    "瑟琳": "狂", "曼提斯": "狂", "雷温": "狂", "珀尔夫人": "狂", "曜": "狂", "杜若": "狂",
-    "毕安卡": "狂", "000": "狂", "席宁": "狂", "克莱门汀": "狂", "赛托": "狂", "蜜莉": "狂",
-    "承霄": "狂", "荒噬·伊琳娜": "狂", "达芙蒂尔": "狂", "法露儿": "狂", "凯因": "狂", "莎缇拉": "狂",
-    "L.L.": "狂",
-    # 危级 (SR)
-    "麦昆": "危", "堇": "危", "温蒂": "危", "卡瓦卡瓦": "危", "李维": "危", "辰砂": "危",
-    "卡斯洛": "危", "奥利弗": "危", "赫罗": "危", "琳": "危", "九十九": "危", "莱塔": "危",
-    "切尔西伯爵": "危", "莓丝": "危", "优利卡": "危", "狼獾": "危", "拉弥亚": "危", "维多利亚": "危",
-    "诺玛": "危", "雅可": "危", "蓟": "危", "多芙": "危", "伊格尼": "危", "简": "危",
-    "妮诺": "危", "瑞思": "危", "希格林德": "危", "安": "危", "露薇娅·蕾": "危", "艾可": "危",
-    "泽斐尔": "危", "阿依果": "危", "黎莎洛": "危", "多莉": "危", "福克斯先生": "危", "克里斯蒂娜": "危",
-    "派因": "危", "烟烟": "危", "艾瑞尔": "危", "戈蓝": "危", "卡米利安": "危", "艾恩": "危",
-    "米拉": "危", "泰特拉": "危", "卡西娅": "危", "梅露辛": "危", "舒鲁玛": "危",
-    "啵啡": "危", "无患子": "危", "萨妮": "危", "嘟嘟": "危", "依唯": "危", "海莉": "危",
-    "尤尼": "危", "肖恩": "危", "卡兹安": "危", "帕加茜": "危", "卢米尼塔": "危", "玛蒂尔达": "危",
-    "露莉艾卡": "危", "普希拉": "危",
-    # 普级 (R)
-    "琼": "普", "蔻蔻": "普", "德莫莉": "普", "芙洛拉": "普", "玛奇朵": "普", "澈": "普",
-    "昙": "普", "艾米潘": "普", "丽莎": "普", "开尔文": "普", "胡椒": "普",
-    "海拉": "普", "佩姬": "普", "雷比尼斯": "普",
-}
+
 
 # 常见 OCR 错别字/漏字别名纠错字典
 def _normalize_pool(pool):
@@ -236,7 +221,13 @@ class _RecordSession:
         self.stall_retries = 0
         self.attempts = 0
         self.new_count = 0
+        self.v1_enabled = False
+        self.new_gold = 0
+        self.review_count = 0
+        self.reconcile = None
+        self.reconcile_stamp = None
         self.extra_ocr_budget = 2
+        self.gold_name_retry_budget = 12
         self.cross_page_buffer = []
         # 页头追踪类型，由 GachaRecordPoolType 在采集前写入；没识别出来保持 None
         self.pool_type = None
@@ -263,7 +254,7 @@ class _RecordSession:
 
     def file_for(self, pool_type):
         """当前类型对应的累计档案；类型没识别出来时落 未判.jsonl"""
-        return self.path / f"{pool_type or '未判'}.jsonl"
+        return self.path / f"{_canonical_tracking_type(pool_type) or '未判'}.jsonl"
 
 
 _sessions = {}
@@ -288,6 +279,8 @@ def _write_progress(session, state, page=None):
             "elapsed": round(time.time() - session.started, 1),
             "updated": time.time(),
         }
+        if session.v1_enabled:
+            data.update(new_gold=session.new_gold, review=session.review_count)
         temp = target.with_suffix(".tmp")
         temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         os.replace(temp, target)
@@ -326,6 +319,32 @@ def _locked(method):
     return call
 
 
+def _iter_archive_rows(path):
+    """Read JSONL without hiding malformed rows from the collector."""
+    with path.open(encoding="utf-8-sig") as stream:
+        for line_index, line in enumerate(stream):
+            if not line.strip():
+                continue
+            try:
+                record = json.loads(line)
+                if not isinstance(record, dict):
+                    raise ValueError("记录不是对象")
+                cells = record.get("cells")
+                if (not isinstance(cells, list) or len(cells) < 3
+                        or not all(isinstance(cell, str) for cell in cells)
+                        or not cells[0].strip() or not cells[1].strip()):
+                    raise ValueError("记录明细无效")
+                if any(record.get(field) is not None and not isinstance(record[field], str)
+                       for field in ("type", "rarity", "raw_ocr_text", "visual_rarity")):
+                    raise ValueError("记录字段无效")
+                if record.get("index") is not None and type(record["index"]) is not int:
+                    raise ValueError("记录序号无效")
+            except ValueError as error:
+                raise ValueError(f"{path.name} 第 {line_index + 1} 行：{error}") from error
+            record.setdefault("rarity", None)
+            yield line_index, record
+
+
 def _load_store(archive_dir):
     """读取历史记录，返回去重计数、总条数、时间戳索引和已使用的最大序号。
 
@@ -339,36 +358,31 @@ def _load_store(archive_dir):
     last_index = 0
     with _archive_lock():
         for fp in sorted(archive_dir.glob("*.jsonl")):
-            with open(fp, encoding="utf-8") as f:
-                for line_idx, line in enumerate(f):
-                    try:
-                        record = json.loads(line)
-                    except (json.JSONDecodeError, KeyError, TypeError):
-                        continue
-                    index = record.get("index")
-                    if type(index) is int:
-                        last_index = max(last_index, index)
-                    cells = record.get("cells", [])
-                    key = _row_sig(cells) if cells else record.get("key")
-                    if key:
-                        counts[key] = counts.get(key, 0) + 1
-                    if isinstance(cells, list) and len(cells) >= 3:
-                        ts_digits = "".join(re.findall(r"\d+", str(cells[0]))[:6])
-                        if ts_digits:
-                            pool_norm = _normalize_pool(cells[1])
-                            name_norm = _normalize_name(cells[-1])
-                            rarity = record.get("rarity")
-                            if ts_digits not in by_timestamp:
-                                by_timestamp[ts_digits] = []
-                            by_timestamp[ts_digits].append({
-                                "pool": pool_norm,
-                                "name": name_norm,
-                                "rarity": rarity,
-                                "key": key,
-                                "file": fp,
-                                "line_no": line_idx,
-                            })
-                    total += 1
+            for line_idx, record in _iter_archive_rows(fp):
+                index = record.get("index")
+                if type(index) is int:
+                    last_index = max(last_index, index)
+                cells = record.get("cells", [])
+                key = _row_sig(cells) if cells else record.get("key")
+                if key:
+                    counts[key] = counts.get(key, 0) + 1
+                if isinstance(cells, list) and len(cells) >= 3:
+                    ts_digits = "".join(re.findall(r"\d+", str(cells[0]))[:6])
+                    if ts_digits:
+                        pool_norm = _normalize_pool(cells[1])
+                        name_norm = _normalize_name(cells[-1])
+                        rarity = record.get("rarity")
+                        if ts_digits not in by_timestamp:
+                            by_timestamp[ts_digits] = []
+                        by_timestamp[ts_digits].append({
+                            "pool": pool_norm,
+                            "name": name_norm,
+                            "rarity": rarity,
+                            "key": key,
+                            "file": fp,
+                            "line_no": line_idx,
+                        })
+                total += 1
     return counts, total, by_timestamp, max(total, last_index)
 
 
@@ -381,7 +395,13 @@ def _get_session(archive):
     root = _data_root() / archive
     root.mkdir(parents=True, exist_ok=True)
     load_started = time.perf_counter()
-    store_counts, total, by_timestamp, last_index = _load_store(root)
+    try:
+        store_counts, total, by_timestamp, last_index = _load_store(root)
+    except (OSError, ValueError) as error:
+        # Initialization may precede page recognition. Never use this empty
+        # provisional index for writing; the legacy scan validates again.
+        _log(f"初始化档案时发现异常：{error}")
+        store_counts, total, by_timestamp, last_index = {}, 0, {}, 0
     load_seconds = time.perf_counter() - load_started
     session = _RecordSession(root, ts, store_counts, by_timestamp, last_index)
     _sessions[archive] = session
@@ -456,7 +476,7 @@ def _probe_back(context, page_roi, min_score, back_point, page_no):
     return ("ok" if after != page_no else "stall"), after
 
 
-def _rarity_by_row(context, image, row_boxes, rarity_dir, tiers, floor, cell_names=None, badge_roi=None):
+def _rarity_by_row(context, image, row_boxes, rarity_dir, tiers, floor, cell_names=None, badge_roi=None, min_margin=0):
     """优先根据角色名查静态稀有度表确定（0ms 开销），仅未命中行使用 JTemplateMatch 识别。
     如果整页角色全部命中静态字典，直接跳过 JTemplateMatch，实现单页 0ms 稀有度匹配。"""
     n_rows = len(row_boxes)
@@ -518,7 +538,8 @@ def _rarity_by_row(context, image, row_boxes, rarity_dir, tiers, floor, cell_nam
             continue
         tier = max(scores, key=scores.get)
         top = scores[tier]
-        image_tier = tier if top >= floor else f"未知:{tier}:{top:.2f}"
+        runner_up = max((v for k, v in scores.items() if k != tier), default=0)
+        image_tier = tier if top >= floor and top - runner_up >= min_margin else f"未知:{tier}:{top:.2f}"
         rarities[row] = image_tier
         name_str = cell_names[row] if cell_names and row < len(cell_names) else f"第{row+1}行"
         _log(f"GachaRecordPage 模板匹配兜底：角色「{name_str}」识别为【{image_tier}】(分值={top:.2f})")
@@ -526,7 +547,7 @@ def _rarity_by_row(context, image, row_boxes, rarity_dir, tiers, floor, cell_nam
     return rarities
 
 
-def _ocr_rows(context, image, roi, min_score, line_tol, badge_x=None):
+def _ocr_rows(context, image, roi, min_score, line_tol, badge_x=None, preserve_raw=False, name_boxes=None):
     """整页 OCR 后按 y 聚成行，返回 (行文本, 行外接框) 两组等长列表。
 
     行内按 x 排序，所以一行的 cells 就是"时间 / 卡池 / 角色名"这类列的原始顺序，
@@ -554,15 +575,17 @@ def _ocr_rows(context, image, roi, min_score, line_tol, badge_x=None):
     results = getattr(detail, "all_results", None) or getattr(detail, "filtered_results", None) or []
 
     items = []
+    role_x = badge_x[1] if badge_x else 908
+    slot_height = roi[3] / 10
     for result in results:
         text = (getattr(result, "text", "") or "").strip()
         box = _rect_of(getattr(result, "box", None))
         if not text or box is None:
             continue
         score = float(getattr(result, "score", 0.0))
-        # 降阈放行范围（0.35 ~ min_score）严格限制在角色名列（x > 850）或命中已知角色/别名
+        is_char_col = box[0] + box[2] / 2 >= role_x
+        # Lower threshold applies to the configured role column, not the badge.
         if score < min_score:
-            is_char_col = (box[0] > 850 or box[0] + box[2] > 850)
             norm_text = _normalize_name(text)
             is_known = norm_text in KNOWN_SINNERS or norm_text in OCR_NAME_ALIASES
             if not (score >= 0.35 and (is_char_col or is_known)):
@@ -572,8 +595,13 @@ def _ocr_rows(context, image, roi, min_score, line_tol, badge_x=None):
 
         split_pair = None
         # 仅对位于角色名列且高度满足两行特征（box[3] >= 28）的候选尝试拆分
-        if (box[0] > 850 or box[0] + box[2] > 850) and box[3] >= 28:
+        if is_char_col and box[3] >= 28:
             split_pair = _split_merged_names(text)
+            spans_rows = box[3] >= 1.15 * slot_height
+            if preserve_raw and (split_pair or spans_rows):
+                # Even a short final page must not turn two unread rows into
+                # one draw. Keep this occupied slot, but force a re-read.
+                return [("", "", text)], [box]
         if split_pair:
             name1, name2 = split_pair
             h = box[3]
@@ -599,7 +627,7 @@ def _ocr_rows(context, image, roi, min_score, line_tol, badge_x=None):
             slots[k].append((cx, text, box))
 
         # 检查边界溢出：如果 slot k 包含 2 个角色名（x > 850 区域）而 slot k+1 没有，向下转移
-        for k in range(9):
+        for k in range(9) if not preserve_raw else ():
             names_k = [c for c in slots[k] if c[0] > 850]
             if len(names_k) >= 2 and not any(c[0] > 850 for c in slots[k + 1]):
                 lower = max(names_k, key=lambda c: c[2][1])
@@ -644,7 +672,27 @@ def _ocr_rows(context, image, roi, min_score, line_tol, badge_x=None):
     for _, cells in repaired_rows:
         cells.sort(key=lambda c: c[0])
         row_texts = [c[1] for c in cells]
-        if row_texts:
+        if preserve_raw:
+            # Preserve the complete observation; the badge separates the role
+            # column from timestamp/pool on the supported 1280x720 layout.
+            left, right = [], []
+            for x, text, box in cells:
+                (right if x + box[2] / 2 >= role_x else left).append(text)
+            prefix = " ".join(left)
+            m = re.fullmatch(
+                r"(\d{4}-\d{2}-\d{2})[.\s_T]*(\d{2}:\d{2}:\d{2})\s*(.+)",
+                prefix,
+            )
+            if m:
+                name = " ".join(right)
+                # Multiple independently valid names are not a single role.
+                if sum(_normalize_name(t) in KNOWN_SINNERS for t in right) > 1:
+                    name = " / ".join(right)
+                row_texts = [f"{m[1]} {m[2]}", _normalize_pool(m[3]), name]
+            else:
+                # Keep the occupied slot visible but fail timestamp validation.
+                row_texts = [prefix, "", " ".join(right)]
+        elif row_texts:
             # 处理 OCR 偶发将时间戳与卡池名粘连在同一个文本框的情况（如 2024-02-08 22:19:29光影留痕）
             m = re.match(r"^(\d{4}-\d{2}-\d{2}[.\s_T]*\d{2}:\d{2}:\d{2})\s*(.+)$", row_texts[0])
             if m:
@@ -656,8 +704,17 @@ def _ocr_rows(context, image, roi, min_score, line_tol, badge_x=None):
             # 规范化卡池名与角色名写回记录本体
             if len(row_texts) >= 3:
                 row_texts[1] = _normalize_pool(row_texts[1])
-                row_texts[-1] = _normalize_name(row_texts[-1])
+                if not preserve_raw:
+                    row_texts[-1] = _normalize_name(row_texts[-1])
         cells_list.append(tuple(row_texts))
+        if name_boxes is not None:
+            role_boxes = [b for x, _, b in cells if x + b[2] / 2 >= role_x]
+            if role_boxes:
+                left = min(b[0] for b in role_boxes)
+                right = max(b[0] + b[2] for b in role_boxes)
+                name_boxes.append((left, right))
+            else:
+                name_boxes.append(None)
         boxes = [c[2] for c in cells]
         x0 = min(b[0] for b in boxes)
         y0 = min(b[1] for b in boxes)
@@ -734,20 +791,36 @@ DEFAULT_POOL_TYPES = [
     "限定",
     "返场限定",
     "定向",
-    "综合",
     "统合",
     "常驻",
     "特选",
     "新手",
 ]
-# OCR 把小字号的「综合」标签读成"统合"（置信度 1.0，形近字），类型匹配要把别名算上
-TYPE_ALIASES = {"综合": ["统合"]}
-
 _ARCHIVE_POOL_NAMES = {
     "新角色": "活动", "活动": "活动",
     "限定": "限定", "联动": "联动", "常驻": "常驻", "定向": "定向",
-    "复刻": "复刻", "返场": "复刻", "返场限定": "复刻", "限定复刻": "复刻", "复刻限定": "复刻",
+    # 「复刻」是已有档案分组：常规 UP 复刻与返场限定都归此，不包括常驻。
+    "常规": "复刻", "复刻": "复刻", "返场": "复刻", "返场限定": "复刻",
+    "限定复刻": "复刻", "复刻限定": "复刻", "限定返场": "复刻",
+    "综合": "统合", "统合": "统合", "特选": "特选", "新手": "新手", "萌新": "新手",
 }
+
+
+def _tracking_label(label):
+    return re.sub(r"[\s·・‧.．•●_-]+", "", label or "")
+
+
+def _canonical_tracking_type(label):
+    # File/row identity shares only genuine synonyms, never the broader
+    # archive guard families (for example 常规 and 返场限定 remain distinct).
+    return "统合" if label == "综合" else label
+
+
+def _archive_pool_family(label):
+    label = _tracking_label(label)
+    return _ARCHIVE_POOL_NAMES.get(label.removesuffix("追踪"))
+
+
 _PRESET_ARCHIVE_NAMES = {
     "default-0": "新角色", "default-1": "限定", "default-2": "联动",
     "default-3": "常驻", "default-4": "复刻",
@@ -772,34 +845,36 @@ def _named_archive(archive):
     return _PRESET_ARCHIVE_NAMES.get(category_id)
 
 
+_TRACKING_HEADING = re.compile(
+    r"^(?P<label>[\u4e00-\u9fffA-Za-z0-9·・‧.．•●_-]{2,12})追踪"
+    r"(?:[·・‧.．•●:：|_-]*(?:近期)?抽卡记录(?:[（(]UTC[+＋]8[）)])?)?$",
+    re.IGNORECASE,
+)
+
+
 def _match_type(text, types):
-    """按包含匹配类型词（text 需已去空白），命中别名也算，返回规范类型名；没命中返回 None。"""
-    # 优先按长度倒序匹配已知列表，保证「返场限定」优先于「限定」
-    for t in sorted(types, key=len, reverse=True):
-        if t in text:
-            return t
-    for t, aliases in TYPE_ALIASES.items():
-        if t in types and any(a in text for a in aliases):
-            return t
-    # 动态匹配：若文本含「XX追踪」，直接提取前面的类型名（例如 新卡池名追踪）
-    m = re.search(r"([\u4e00-\u9fa5·A-Za-z0-9]{2,8})追踪", text)
-    if m:
-        extracted = m.group(1).replace("·", "").strip()
-        if extracted:
-            return extracted
-    return None
+    """Match a complete tracking heading (or its line when OCR splits the header)."""
+    heading = _TRACKING_HEADING.fullmatch(re.sub(r"\s+", "", text))
+    if not heading:
+        return None
+    label = _tracking_label(heading.group("label"))
+    if "追踪" in label:
+        return None
+    # A complete but new heading is kept for the archive guard to adjudicate.
+    # Canonicalize here as well as file selection, before confidence comparisons.
+    return _canonical_tracking_type(label) or None
 
 
 @AgentServer.custom_recognition("GachaRecordPoolType")
 class GachaRecordPoolType(CustomRecognition):
     """识别记录页页头的追踪类型，写进会话，随每条记录存档、导出时作「类型」列。
 
-    页头是「{类型}追踪 · 近期抽卡记录(UTC+8)」的形态，按"包含"匹配四种类型
-    （OCR 掉首字也能对上）；types 参数可覆盖清单，游戏改文案时不用动代码。
+    页头为「{类型}追踪 · 近期抽卡记录(UTC+8)」或 OCR 拆出的单独追踪标题。
+    不以其他文字包含某个类型词作为证据。
     开跑时跑一次：翻页不换池，类型整轮不变，本次采到的记录都归这个类型。
     未命中返回 None（不在记录页 / 文案变了）。此时也要把会话里的旧类型清掉，
     否则同一进程内第二次跑会把上一次的类型错挂到这次的记录上。
-    类型识别不出来不阻断采集（父节点 on_error 照走），记录落 未判.jsonl。
+    类型识别不出来时交给档案检查；自由命名和旧档案可继续，已知类型档案不猜。
     """
 
     def analyze(self, context, argv):
@@ -829,11 +904,9 @@ class GachaRecordPoolType(CustomRecognition):
             score = float(getattr(result, "score", 0.0))
             if not text or box is None or score < min_score:
                 continue
-            compact = re.sub(r"\s+", "", text)
-            heading = re.match(r"^([\u4e00-\u9fff]{2,8})追踪", compact)
-            if heading and score >= max(min_score, 0.6):
-                confirmed_headings.add(heading.group(1))
-            matched = _match_type(compact, types)
+            matched = _match_type(text, types)
+            if matched and score >= max(min_score, 0.6):
+                confirmed_headings.add(_canonical_tracking_type(matched))
             if matched and (best is None or score > best[0]):
                 best = (score, matched, text, box)
 
@@ -845,9 +918,11 @@ class GachaRecordPoolType(CustomRecognition):
                 or "追踪" in (getattr(r, "text", "") or "")
                 for r in results
             )
-            if gate_found:
+            # Known destinations must reach the guard before any summary/export,
+            # including when the OCR did not even see a record-page heading.
+            if gate_found or _archive_pool_family(_named_archive(archive)):
                 session.pool_type = None
-                _log(f"GachaRecordPoolType 在 roi={roi} 未精确匹配追踪类型，按「未判」继续采集")
+                _log(f"GachaRecordPoolType 在 roi={roi} 未精确匹配追踪类型，交给档案检查")
                 box = [roi[0], roi[1], roi[2], roi[3]]
                 for r in results:
                     b = _rect_of(getattr(r, "box", None))
@@ -863,13 +938,14 @@ class GachaRecordPoolType(CustomRecognition):
             _log(f"GachaRecordPoolType 在 roi={roi} 没认出追踪类型（{types}），且未见记录页门卫")
             return None
 
-        session.pool_type = best[1]
+        # 同一页若读到不止一个完整标题，不能用较高分那条覆盖其他证据。
         if len(confirmed_headings) == 1:
-            session.confirmed_pool_heading = confirmed_headings.pop()
-        _log(f"GachaRecordPoolType 追踪类型={best[1]}（原文「{best[2]}」，置信度 {best[0]:.2f}）")
+            session.confirmed_pool_heading = next(iter(confirmed_headings))
+        session.pool_type = session.confirmed_pool_heading
+        _log(f"GachaRecordPoolType 追踪类型={session.pool_type or '未判'}（原文「{best[2]}」，置信度 {best[0]:.2f}）")
         return self.AnalyzeResult(
             box=best[3],
-            detail={"type": best[1], "text": best[2], "score": best[0]},
+            detail={"type": session.pool_type, "text": best[2], "score": best[0]},
         )
 
 
@@ -884,11 +960,14 @@ class GachaRecordVerifyArchive(CustomAction):
             return False
         name = _named_archive(archive)
         actual = session.confirmed_pool_heading
-        expected_family = _ARCHIVE_POOL_NAMES.get(name)
-        actual_family = _ARCHIVE_POOL_NAMES.get(actual)
-        if not expected_family or not actual_family or expected_family == actual_family:
+        expected_family = _archive_pool_family(name)
+        actual_family = _archive_pool_family(actual)
+        if not expected_family or expected_family == actual_family:
             return True
-        reason = f"选择了「{name}」档案，游戏当前是「{actual}」追踪，本次未写入记录"
+        if actual_family:
+            reason = f"选择了「{name}」档案，游戏当前是「{actual}」追踪，本次未写入记录"
+        else:
+            reason = f"无法确认当前追踪类型与「{name}」档案一致，本次未写入记录；请打开对应追踪的记录页再试"
         session.mark_partial(reason)
         _write_progress(session, "done")
         _log(reason)
@@ -973,6 +1052,299 @@ def _log_corrupted_row(session, cells, key):
         _log(f"写入异常行日志失败: {e}")
 
 
+def _verified_name(raw, tier):
+    name = _normalize_name(raw)
+    return name if tier in TIERS and KNOWN_SINNERS.get(name) == tier else None
+
+
+def _valid_row_fields(cells):
+    return len(cells) >= 2 and bool(str(cells[1]).strip()) and second(cells) is not None
+
+
+def _slot_evidence(rows, boxes, roi):
+    """Snapshot identity by slot, normalized second and pool; never by name."""
+    if len(rows) != len(boxes):
+        return None
+    evidence = {}
+    row_height = roi[3] / 10
+    if row_height <= 0:
+        return None
+    for cells, box in zip(rows, boxes):
+        if not _valid_row_fields(cells):
+            return None
+        cy = box[1] + box[3] / 2
+        slot = int((cy - roi[1]) // row_height)
+        if not 0 <= slot < 10 or slot in evidence:
+            return None
+        evidence[slot] = (second(cells), _normalize_pool(cells[1]), cy)
+    return evidence
+
+
+def _merged_row_placeholder(rows, boxes):
+    # This exact shape is emitted by _ocr_rows for a merged name box only.
+    return len(rows) == len(boxes) == 1 and rows[0][:2] == ("", "")
+
+
+def _clears_merged_box(retry_rows, retry_boxes, roi, merged_box):
+    slots = _slot_evidence(retry_rows, retry_boxes, roi)
+    if not slots or len(slots) < 2 or set(slots) != set(range(len(slots))):
+        return False
+    # Don't replace a last-page merge with a short read that simply omits
+    # the affected lines. Allow small variation in OCR box geometry.
+    _, y, _, height = merged_box
+    tolerance = roi[3] * .025
+    return sum(y - tolerance <= cy <= y + height + tolerance
+               for _, _, cy in slots.values()) >= 2
+
+
+def _same_slots(rows, boxes, retry_rows, retry_boxes, roi, *, allow_more=False):
+    old = _slot_evidence(rows, boxes, roi)
+    new = _slot_evidence(retry_rows, retry_boxes, roi)
+    if old is None or new is None or (not allow_more and old.keys() != new.keys()):
+        return False
+    return all(slot in new and value[:2] == new[slot][:2]
+               and abs(value[2] - new[slot][2]) <= roi[3] * .025
+               for slot, value in old.items())
+
+
+def _repairs_incomplete_rows(rows, boxes, retry_rows, retry_boxes, roi):
+    if len(rows) != len(boxes):
+        return False
+    new = _slot_evidence(retry_rows, retry_boxes, roi)
+    if not new or set(new) != set(range(len(new))):
+        return False
+    # Preserve every valid observation; only malformed fragments can disappear.
+    # A timestamp alone is still evidence of an occupied slot.
+    anchors, anchor_boxes = [], []
+    for cells, box in zip(rows, boxes):
+        if _valid_row_fields(cells):
+            anchors.append(cells)
+            anchor_boxes.append(box)
+        elif second(cells) is not None:
+            center = box[1] + box[3] / 2
+            slot = int((center - roi[1]) // (roi[3] / 10))
+            if slot not in new or new[slot][0] != second(cells):
+                return False
+    return bool(anchors) and _same_slots(anchors, anchor_boxes, retry_rows, retry_boxes, roi, allow_more=True)
+
+
+def _gold_crop_result(candidates, expected):
+    fragments = []
+    weak = 0
+    for candidate in candidates:
+        text = (getattr(candidate, "text", "") or "").strip()
+        if not text:
+            continue
+        if float(getattr(candidate, "score", 0)) < .6:
+            weak += 1
+        else:
+            fragments.append((text, _rect_of(getattr(candidate, "box", None))))
+    if weak:
+        # A weak fragment accompanying a strong one could be a form prefix.
+        return "conflict" if fragments else "unread"
+    if not fragments:
+        return "unread"
+    if len(fragments) > 1:
+        if any(bounds is None for _, bounds in fragments):
+            return "conflict"
+        fragments.sort(key=lambda item: item[1][0])
+        bounds = [b for _, b in fragments]
+        if (max(b[1] for b in bounds) >= min(b[1] + b[3] for b in bounds)
+                or any(b[0] + b[2] > c[0] + 2 for b, c in zip(bounds, bounds[1:]))
+                or sum(_normalize_name(t) in KNOWN_SINNERS for t, _ in fragments) > 1):
+            return "conflict"
+    observed = _normalize_name(" ".join(t for t, _ in fragments))
+    if observed == expected and KNOWN_SINNERS.get(observed) == "狂":
+        return "match"
+    return "conflict" if observed in KNOWN_SINNERS else "unread"
+
+
+def _gold_name_on_crop(context, image, roi, box, badge_x, expected, *, name_box=None, retry=None):
+    """Recheck gold names; try one tighter crop only when the first is unread."""
+    bx = badge_x[1] if badge_x else 908
+    _, y, _, h = box
+    right = min(image.shape[1], roi[0] + roi[2])
+    crop = image[max(0, y - 3):y + h + 3, bx:right]
+    if not crop.size or not hasattr(context, "run_recognition_direct"):
+        return None
+
+    def read(frame, only_rec=False):
+        result = context.run_recognition_direct(
+            JRecognitionType.OCR, JOCR(roi=[0, 0, frame.shape[1], frame.shape[0]], only_rec=only_rec), frame)
+        return _gold_crop_result(getattr(result, "all_results", None) or [], expected)
+
+    first = read(np.repeat(np.repeat(crop, 2, axis=0), 2, axis=1))
+    if first == "match":
+        return expected
+    if first != "unread" or name_box is None or retry is None:
+        return None
+    left = max(bx, name_box[0] - 6)
+    end = min(right, name_box[1] + 6)
+    if end <= left or not retry():
+        return None
+    # Keep the same row, but use the text bounds from the whole-page detector.
+    # The short line is already located, so skip text detection on this pass.
+    tight = crop[:, left - bx:end - bx]
+    height, width = tight.shape[:2]
+    try:
+        if cv2 is not None:
+            enlarged = cv2.resize(tight, (width * 3, height * 3), interpolation=cv2.INTER_CUBIC)
+        else:
+            from PIL import Image
+            enlarged = np.array(Image.fromarray(tight).resize((width * 3, height * 3), Image.BICUBIC))
+    except (ImportError, ValueError, TypeError):
+        enlarged = np.repeat(np.repeat(tight, 3, axis=0), 3, axis=1)
+    return expected if read(enlarged, only_rec=True) == "match" else None
+
+
+def _file_stamp(path):
+    if not path.exists():
+        return None
+    info = path.stat()
+    return (info.st_size, info.st_mtime_ns)
+
+
+def _reconcile_paths(target):
+    paths = [target, target.with_name("导入.jsonl"), target.with_name("未判.jsonl")]
+    if target.name == "统合.jsonl":
+        # Read pre-canonical alias as a foreign, immutable archive.
+        paths.append(target.with_name("综合.jsonl"))
+    return tuple(dict.fromkeys(paths))
+
+
+def _reconcile_sources(session, target):
+    primary, foreign, uncertain_foreign, original_rows = [], [], [], []
+    stamps = {}
+    active_type = _canonical_tracking_type(session.pool_type)
+    for source in _reconcile_paths(target):
+        stamps[source] = _file_stamp(source)
+        if stamps[source] is None:
+            continue
+        for line in source.read_text(encoding="utf-8-sig").splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if (not isinstance(row, dict) or not isinstance(row.get("cells"), list)
+                    or len(row["cells"]) < 3 or not all(isinstance(x, str) for x in row["cells"])
+                    or not second(row["cells"]) or not row["cells"][1]
+                    or not isinstance(row.get("raw_ocr_text", ""), (str, type(None)))
+                    or not isinstance(row.get("rarity"), (str, type(None)))):
+                raise ValueError("历史档案包含无效记录")
+            kind = row.get("type")
+            if not isinstance(kind, (str, type(None))):
+                raise ValueError("历史档案追踪类型无效")
+            kind = _canonical_tracking_type(kind)
+            known_type = kind not in (None, "", "未判", "未识别", "未分类", "抽卡记录", "Sheet", "Sheet1")
+            if source == target:
+                original_rows.append(row)
+                if known_type and active_type and kind != active_type:
+                    raise ValueError("档案文件与记录追踪类型不一致")
+                if known_type and not active_type:
+                    uncertain_foreign.append(row)
+                else:
+                    primary.append(row)
+            elif not known_type or kind == active_type:
+                foreign.append(row)
+            elif not active_type:
+                uncertain_foreign.append(row)
+    return Reconcile(primary, foreign, uncertain_foreign, original_rows=original_rows,
+                     active_type=active_type, normalize_type=_canonical_tracking_type), stamps
+
+
+def _commit_verified(session):
+    scan = session.reconcile
+    target = session.file_for(session.pool_type)
+    pending = {"seconds": sorted(scan.ambiguous)}
+    session.review_count = len(scan.ambiguous)
+    with _archive_lock():
+        if session.status != "completed" or scan.invalid:
+            return
+        if any(_file_stamp(path) != stamp for path, stamp in session.reconcile_stamp.items()):
+            session.mark_partial("采集期间档案有变更，本轮未写入，请完整补录")
+            session.review_count += 1
+            return
+        # Keep a per-file marker for intervals crossing rows that could not
+        # be reconciled. An incremental run cannot clear older uncertainties.
+        marker = target.with_suffix(".review.json")
+        old_pending = set()
+        if marker.exists():
+            try:
+                previous = json.loads(marker.read_text(encoding="utf-8"))
+                seconds = previous["seconds"]
+                if not isinstance(seconds, list) or not all(isinstance(ts, str) for ts in seconds):
+                    raise ValueError("待重扫标记格式无效")
+                old_pending = set(seconds)
+                pending["seconds"] = sorted(set(pending["seconds"]) | (
+                    old_pending - scan.resolved_seconds
+                ))
+            except (OSError, ValueError, TypeError, KeyError):
+                session.mark_partial("待重扫记录无法读取，本轮未写入")
+                session.review_count += 1
+                return
+        # Publish newly discovered holes before writing records, but do not
+        # remove any old warning until archive writes succeed.
+        conservative_pending = sorted(old_pending | set(pending["seconds"]))
+        if conservative_pending != sorted(old_pending):
+            _atomic_gacha_text(marker, json.dumps({"seconds": conservative_pending}, ensure_ascii=False))
+        if scan.staged or scan.repairs:
+            if scan.repairs:
+                previous_rows = []
+                for row in scan.original_rows:
+                    repair = scan.repairs.get(id(row))
+                    if repair is not None:
+                        verified_name_change = id(row) in scan.verified_name_repairs
+                        row = dict(row, rarity=repair["rarity"], visual_rarity=repair["visual_rarity"])
+                        if row.get("name_unresolved") and not repair.get("name_unresolved"):
+                            row["cells"] = [*row["cells"][:-1], repair["cells"][-1]]
+                            row["key"] = _row_sig(row["cells"])
+                            row["name_unresolved"] = False
+                            row["name_needs_rescan"] = False
+                            if verified_name_change:
+                                row["verified_repair_name"] = repair["cells"][-1]
+                    previous_rows.append(json.dumps(row, ensure_ascii=False))
+                original = "\n".join(previous_rows) + "\n"
+            else:
+                original = target.read_text(encoding="utf-8-sig") if target.exists() else ""
+            lines = []
+            for row in scan.staged:
+                session.last_index += 1
+                lines.append(json.dumps(dict(row, index=session.last_index, key=_row_sig(row["cells"]),
+                                             collection_id=session.collection_id,
+                                             collection_started_at_ms=int(session.started * 1000)),
+                                        ensure_ascii=False))
+            _atomic_gacha_text(target, original + ("\n" if original and not original.endswith("\n") else "") +
+                               ("\n".join(lines) + "\n" if lines else ""))
+        if pending["seconds"] != conservative_pending:
+            if pending["seconds"]:
+                _atomic_gacha_text(marker, json.dumps(pending, ensure_ascii=False))
+            elif marker.exists():
+                marker.unlink()
+        session.new_count = len(scan.staged)
+        session.new_gold = sum(row["rarity"] == "狂" for row in scan.staged)
+        session.review_count = len(pending["seconds"]) + sum(
+            row["rarity"] not in TIERS or bool(row.get("name_needs_rescan"))
+            or (row["rarity"] == "狂" and display_name(row, _normalize_name) == "名称待识别")
+            for row in scan.staged
+        )
+        if session.review_count:
+            session.mark_partial("存在需重扫的记录")
+        _gacha_debug(session, "commit", status=session.status, added=session.new_count,
+                     repaired=len(scan.repairs), review=session.review_count)
+
+
+def _atomic_gacha_text(path, contents):
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
+                                     prefix=".gacha-", dir=path.parent, delete=False) as temp:
+        temporary = pathlib.Path(temp.name)
+        temp.write(contents)
+        temp.flush()
+        os.fsync(temp.fileno())
+    try:
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 @AgentServer.custom_recognition("GachaRecordPage")
 class GachaRecordPage(CustomRecognition):
     """读抽卡记录列表页当前可见的记录，追加进累计档案。
@@ -1028,6 +1400,165 @@ class GachaRecordPage(CustomRecognition):
         if not context.override_next(argv.node_name, [next_node]):
             _log(f"GachaRecordPage override_next({next_node}) 失败，沿用节点静态 next")
         return self.AnalyzeResult(box=box, detail=detail)
+
+    def _verified_page(self, context, argv, param, session, image, page, roi, badge_x,
+                       line_tol, min_score, next_page, done):
+        if session.reconcile is None:
+            target = session.file_for(session.pool_type)
+            with _archive_lock():
+                try:
+                    session.reconcile, session.reconcile_stamp = _reconcile_sources(session, target)
+                except (OSError, ValueError, TypeError, KeyError):
+                    session.mark_partial("旧档案有无法读取的记录，未写入")
+                    session.review_count = 1
+                    _write_progress(session, "finishing", page)
+                    return self._route(context, argv, done, roi, {"reason": "archive_unreadable"})
+        scan = session.reconcile
+        if page == scan.page and page:
+            return self._route(context, argv, next_page, roi, {"reason": "same_page"})
+        if page != scan.page + 1:
+            # A changed OCR row does not establish adjacency, nor does an
+            # unchanged frame prove the end of a numbered list.
+            session.review_count = max(1, session.review_count)
+            session.mark_partial("页码无法确认，请完整补录；本轮未写入")
+            _write_progress(session, "finishing", page)
+            return self._route(context, argv, done, roi, {"reason": "unverified_page"})
+        name_boxes = []
+        rows, boxes = _ocr_rows(context, image, roi, min_score, line_tol, badge_x, preserve_raw=True,
+                                name_boxes=name_boxes)
+        # A short page is only safe if the next-page check proves it was last.
+        if getattr(session, "short_page", False):
+            session.mark_partial("上一页行数不足但仍能翻页，请完整补录；本轮未写入")
+            session.review_count = 1
+            _write_progress(session, "finishing", page)
+            return self._route(context, argv, done, roi, {"reason": "missing_rows"})
+        invalid_rows = sum(not _valid_row_fields(cells) for cells in rows)
+        if (len(rows) < 10 or invalid_rows) and hasattr(context.tasker.controller, "post_screencap"):
+            ctrl = context.tasker.controller
+            time.sleep(.15)
+            ctrl.post_screencap().wait()
+            retry_image = ctrl.cached_image
+            page_roi = _as_rect(param.get("page_roi"), [735, 625, 65, 36])
+            retry_page = _read_page_number(context, retry_image, page_roi, min_score)
+            merged = _merged_row_placeholder(rows, boxes)
+            decision = "wrong_page"
+            retry_count = 0
+            gate_roi = _as_rect(param.get("gate_roi"), [411, 210, 420, 55])
+            gate_text = param.get("gate_text") or "近期抽卡记录"
+            if retry_page == page:
+                if invalid_rows and not _ocr_find(context, retry_image, gate_roi, [gate_text], min_score):
+                    decision = "header_missing"
+                else:
+                    retry_name_boxes = []
+                    retry_rows, retry_boxes = _ocr_rows(context, retry_image, roi, min_score, line_tol,
+                                                       badge_x, preserve_raw=True, name_boxes=retry_name_boxes)
+                    retry_count = len(retry_rows)
+                    decision = "insufficient_rows"
+                    if merged and retry_count > len(rows):
+                        decision = ("accepted" if _clears_merged_box(retry_rows, retry_boxes, roi, boxes[0])
+                                    else "slot_mismatch")
+                    elif invalid_rows and not merged:
+                        if _repairs_incomplete_rows(rows, boxes, retry_rows, retry_boxes, roi):
+                            decision = "accepted"
+                            if retry_count < len(rows):
+                                # Verify the shorter result twice; a momentary miss
+                                # must not silently discard a real row on the tail.
+                                decision = "shorter_unconfirmed"
+                                time.sleep(.15)
+                                ctrl.post_screencap().wait()
+                                confirm = ctrl.cached_image
+                                if (_read_page_number(context, confirm, page_roi, min_score) == page
+                                        and _ocr_find(context, confirm, gate_roi, [gate_text], min_score)):
+                                    confirmed_rows, confirmed_boxes = _ocr_rows(
+                                        context, confirm, roi, min_score, line_tol, badge_x, preserve_raw=True)
+                                    if _same_slots(retry_rows, retry_boxes, confirmed_rows, confirmed_boxes, roi):
+                                        decision = "accepted"
+                        else:
+                            decision = "slot_mismatch"
+                    elif retry_count > len(rows):
+                        decision = ("accepted" if _same_slots(rows, boxes, retry_rows, retry_boxes, roi, allow_more=True)
+                                    else "slot_mismatch")
+            _gacha_debug(session, "row_retry", page=page, merged=int(merged), original=len(rows),
+                         invalid_rows=invalid_rows, retry_page=retry_page, retry_rows=retry_count, decision=decision)
+            if decision == "accepted":
+                image, rows, boxes, name_boxes = retry_image, retry_rows, retry_boxes, retry_name_boxes
+        if not rows and page == 1:
+            session.mark_partial("未读到可核实的记录，请完整补录")
+            session.review_count = 1
+            _write_progress(session, "finishing", page)
+            return self._route(context, argv, done, roi, {"reason": "no_rows"})
+        visual = _rarity_by_row(context, image, boxes, param.get("rarity_dir", "抽卡"),
+                                param.get("rarity_tiers", []), float(param.get("rarity_floor", .5)),
+                                badge_roi=_badge_roi(image, roi, badge_x), min_margin=.05)
+        if any(tier not in TIERS for tier in visual) and session.extra_ocr_budget > 0:
+            ctrl = context.tasker.controller
+            if hasattr(ctrl, "post_screencap"):
+                session.extra_ocr_budget -= 1
+                time.sleep(.15)
+                ctrl.post_screencap().wait()
+                retry_image = ctrl.cached_image
+                page_roi = _as_rect(param.get("page_roi"), [735, 625, 65, 36])
+                if _read_page_number(context, retry_image, page_roi, min_score) == page:
+                    retry_rows, retry_boxes = _ocr_rows(context, retry_image, roi, min_score, line_tol,
+                                                       badge_x, preserve_raw=True)
+                    if _same_slots(rows, boxes, retry_rows, retry_boxes, roi):
+                        retry_tiers = _rarity_by_row(
+                            context, retry_image, retry_boxes, param.get("rarity_dir", "抽卡"),
+                            param.get("rarity_tiers", []), float(param.get("rarity_floor", .5)),
+                            badge_roi=_badge_roi(retry_image, roi, badge_x), min_margin=.05)
+                        fixed = [old if old in TIERS else new for old, new in zip(visual, retry_tiers)]
+                        _gacha_debug(session, "badge_retry", page=page,
+                                     recovered=sum(t in TIERS for t in fixed) - sum(t in TIERS for t in visual))
+                        visual = fixed
+        def take_name_retry():
+            if session.gold_name_retry_budget <= 0:
+                return False
+            session.gold_name_retry_budget -= 1
+            return True
+
+        observed = []
+        for idx, (cells, tier, box) in enumerate(zip(rows, visual, boxes)):
+            if not _valid_row_fields(cells):
+                observed = []
+                break
+            raw = cells[-1] if len(cells) >= 3 else ""
+            tier = tier if tier in TIERS else None
+            name = _verified_name(raw, tier)
+            if name and tier == "狂":
+                budget = session.gold_name_retry_budget
+                name = _gold_name_on_crop(context, image, roi, box, badge_x, name,
+                                          name_box=name_boxes[idx] if idx < len(name_boxes) else None,
+                                          retry=take_name_retry)
+                if budget != session.gold_name_retry_budget:
+                    _gacha_debug(session, "gold_name_retry", page=page, row=idx+1, confirmed=int(bool(name)))
+            observed.append(dict(cells=[second(cells), _normalize_pool(cells[1]), name or raw],
+                                 raw_ocr_text=raw, rarity=tier, visual_rarity=tier,
+                                 name_unresolved=not bool(name),
+                                 name_needs_rescan=(tier == "狂" and bool(_verified_name(raw, tier)) and not name),
+                                 type=session.pool_type))
+        accepted = scan.append(page, observed)
+        _gacha_debug(session, "page", page=page, rows=len(rows), verified_rows=len(observed),
+                     unknown_tier=sum(row["rarity"] is None for row in observed),
+                     unresolved_gold=sum(row["rarity"] == "狂" and row["name_unresolved"] for row in observed),
+                     pending_buckets=len(scan.ambiguous), accepted=int(accepted))
+        if not accepted:
+            session.mark_partial("记录行不完整或顺序异常，请完整补录；本轮未写入")
+            session.review_count = max(1, session.review_count)
+            _write_progress(session, "finishing", page)
+            return self._route(context, argv, done, roi, {"reason": "unverified_rows"})
+        session.short_page = len(rows) < 10
+        session.last_page = page
+        session.last_keys = [_row_sig(cells) for cells in rows]
+        session.stall_retries = 0
+        session.pages += 1
+        session.known_count = scan.known
+        session.review_count = len(scan.ambiguous)
+        if param.get("stop_on_known") and scan.can_stop and not session.short_page:
+            session.mark_completed("已确认两组独立历史记录")
+            _commit_verified(session)
+            next_page = done
+        _write_progress(session, "finishing" if next_page == done else "running", page)
+        return self._route(context, argv, next_page, boxes[-1], {"page": page, "status": session.status})
 
     def _fresh_row_indices(self, session, rows, keys, return_repair=False):
         """对整页行执行合法性校验、精确匹配与跨页受约束内存模糊去重。
@@ -1162,6 +1693,7 @@ class GachaRecordPage(CustomRecognition):
         back_point = _as_point(param.get("back_point"), [711, 645])
         max_stall = int(param.get("max_stall_retries", 2))
         stop_on_known = bool(param.get("stop_on_known"))
+        session.v1_enabled = bool(param.get("reconcile_v1"))
         min_score = float(param.get("min_score", 0.5))
         line_tol = int(param.get("line_tol", 14))
         badge_x = _as_x_range(param.get("badge_x"))
@@ -1173,13 +1705,24 @@ class GachaRecordPage(CustomRecognition):
 
         if session.attempts == 0:
             load_started = time.perf_counter()
-            session.store_counts, total, session.by_timestamp, session.last_index = _load_store(session.path)
+            try:
+                session.store_counts, total, session.by_timestamp, session.last_index = _load_store(session.path)
+            except (OSError, ValueError) as error:
+                session.mark_partial(f"档案无法完整读取，本轮未写入：{error}")
+                session.review_count = max(1, session.review_count)
+                _write_progress(session, "finishing", session.last_page)
+                _log(session.finish_reason)
+                return self._route(context, argv, next_done, roi, {"reason": "archive_unreadable"})
             session.consumed_hist = {}
             _log(f"抽卡记录首轮识别刷新历史档案：{total} 条，耗时 {time.perf_counter() - load_started:.3f}s")
         session.attempts += 1
         if session.attempts > int(param.get("max_pages", 100)):
             _log(f"GachaRecordPage 达到 max_pages，转汇总导出（本次已新增 {session.new_count} 条）")
-            session.mark_partial("达到最大采集页数")
+            if session.v1_enabled:
+                session.mark_partial("达到采集上限，未核对完整范围，本轮未写入")
+                session.review_count = max(1, session.review_count)
+            else:
+                session.mark_partial("达到最大采集页数")
             _write_progress(session, "finishing", session.last_page)
             return self._route(context, argv, next_overflow, roi,
                                {"reason": "max_pages", "new": session.new_count})
@@ -1206,6 +1749,15 @@ class GachaRecordPage(CustomRecognition):
             t0 = time.perf_counter()
             page_no = _read_page_number(context, image, page_roi, min_score)
             t_page_no_cost += time.perf_counter() - t0
+
+            # First verified page can briefly have no page number during transition.
+            # Read once more without clicking: a changed body isn't proof of page 1.
+            if (session.v1_enabled and session.last_page is None and page_no is None
+                    and attempt == 0 and hasattr(ctrl, "post_screencap")):
+                time.sleep(0.5)
+                ctrl.post_screencap().wait()
+                image = ctrl.cached_image
+                continue
 
             # 翻页页码先验：若处于多页采集阶段
             if session.last_page is not None and session.attempts > 1:
@@ -1278,7 +1830,7 @@ class GachaRecordPage(CustomRecognition):
                 if page_no > session.last_page + 1:
                     _log(f"GachaRecordPage ⚠️ 警告：检测到页码非连续跳变（从第 {session.last_page} 页直接跳至第 {page_no} 页）")
                     session.mark_partial(f"检测到页码跳变（第 {session.last_page} 页 -> 第 {page_no} 页）")
-                    if page_no > session.last_page + 5:
+                    if not param.get("reconcile_v1") and page_no > session.last_page + 5:
                         page_no = session.last_page + 1
                 elif page_no < session.last_page:
                     _log(f"GachaRecordPage ⚠️ 警告：检测到页码异常回退（从第 {session.last_page} 页退至第 {page_no} 页），跳过写入并终止")
@@ -1292,6 +1844,12 @@ class GachaRecordPage(CustomRecognition):
                     break
 
             t0 = time.perf_counter()
+            if param.get("reconcile_v1"):
+                if page_no is not None and page_no == session.last_page:
+                    outcome = ("no_advance", {"page": page_no})
+                    break
+                return self._verified_page(context, argv, param, session, image, page_no, roi, badge_x,
+                                           line_tol, min_score, next_fresh, next_done)
             rows, boxes = _ocr_rows(context, image, roi, min_score, line_tol, badge_x)
             t_rows_cost += time.perf_counter() - t0
 
@@ -1443,7 +2001,7 @@ class GachaRecordPage(CustomRecognition):
                         context, page_roi, min_score, back_point, page_now)
                     detail["probe"] = verdict
                     detail["probe_page"] = after
-                    if verdict == "ok":
+                    if verdict == "ok" and (not param.get("reconcile_v1") or after == page_now - 1):
                         done_target = next_last
                         session.mark_completed("确认到达末页")
                         _log(f"GachaRecordPage 判停：点 ◀ 页码回到 {after}，输入通道正常，判定为最后一页")
@@ -1453,6 +2011,15 @@ class GachaRecordPage(CustomRecognition):
                     else:
                         session.mark_partial("状态不明（脱离记录页）")
                         _log("GachaRecordPage ⚠ 判停：点 ◀ 后读不到页码，状态不明")
+            if session.reconcile is not None:
+                if done_target == next_last and session.status == "completed":
+                    session.reconcile.finish()
+                    _commit_verified(session)
+                else:
+                    session.review_count = max(1, session.review_count)
+            if session.v1_enabled:
+                _gacha_debug(session, "finish", page=detail.get("page"), reason=reason,
+                             probe=detail.get("probe"), status=session.status, added=session.new_count)
             _write_progress(session, "finishing", detail.get("page"))
             _log(f"GachaRecordPage 判停（{reason}），转 {done_target} 导出")
             return self._route(context, argv, done_target,
@@ -1588,8 +2155,9 @@ def _write_report(path, groups, session, total):
         for rec in recs:
             key = rec["rarity"] or "未判"
             counts[key] = counts.get(key, 0) + 1
-    order = sorted(counts, key=lambda t: -counts[t])
-    rare = [t for t in order if t != order[0]]
+    tiers = ("狂", "危", "普")
+    order = [t for t in tiers if t in counts] + sorted(set(counts) - set(tiers))
+    rare = [t for t in ("狂", "危") if t in counts]
 
     status_tag = ""
     if session.status != "completed":
@@ -1612,17 +2180,17 @@ def _write_report(path, groups, session, total):
 
     hits = [(rec, type_name) for type_name, recs in groups.items() for rec in recs
             if (rec["rarity"] or "未判") in rare]
-    hits.sort(key=lambda x: (_record_time(x[0]), -x[0].get("index", 0)), reverse=True)
+    hits.sort(key=lambda x: (_record_time(x[0]), -(x[0].get("index") or 0)), reverse=True)
     lines += ["", f"## 出货（{'、'.join(rare)}，最近 {min(len(hits), 60)} 条）", ""]
     if hits:
         lines += ["| 时间 | 类型 | 卡池 | 稀有度 | 名称 | 档案序号 |",
                   "| --- | --- | --- | --- | --- | --- |"]
         for rec, type_name in hits[:60]:
             cells = rec["cells"]
-            name_ = cells[-1] if len(cells) >= 3 else " ".join(cells)
+            name_ = display_name(rec, _normalize_name) if len(cells) >= 3 else " ".join(cells)
             pool_ = cells[1] if len(cells) >= 3 else ""
             lines.append(f"| {_record_time(rec)} | {type_name} | {pool_} "
-                         f"| {rec['rarity']} | {name_} | {rec['index']} |")
+                         f"| {rec['rarity']} | {name_} | {rec.get('index') or ''} |")
         if len(hits) > 60:
             lines.append(f"\n更早的 {len(hits) - 60} 条见 xlsx。")
     else:
@@ -1662,46 +2230,76 @@ class GachaRecordExport(CustomAction):
         if session is None:
             _log("GachaRecordExport 没有进行中的会话（识别节点没跑过或已收尾）")
             return True
+        if session.v1_enabled and session.status == "running":
+            session.mark_partial("尚未确认记录范围，未写入，请完整补录")
+            session.review_count = max(1, session.review_count)
         if not any(session.path.glob("*.jsonl")):
             _write_progress(session, "done")
             _log(f"GachaRecordExport 档案目录为空: {session.path}")
             return True
 
-        pattern = param.get("excel") or f"{archive}.xlsx"
-        out = _data_root() / pattern.format(ts=session.ts)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        groups = {}
-        total = 0
-        for fp in sorted(session.path.glob("*.jsonl")):
-            with open(fp, encoding="utf-8") as f:
-                for line in f:
-                    if not line.strip():
-                        continue
-                    rec = json.loads(line)
+        staged = []
+        try:
+            groups = {}
+            total = 0
+            for fp in sorted(session.path.glob("*.jsonl")):
+                for _, rec in _iter_archive_rows(fp):
                     total += 1
-                    # 一个追踪类型一张表；没认出类型的记录落进「未判」
                     groups.setdefault(rec.get("type") or "未判", []).append(rec)
 
-        if Workbook is not None:
-            wb = Workbook()
-            wb.remove(wb.active)
-            used = set()
-            for type_name in _type_order(groups):
-                ws = wb.create_sheet(_sheet_name(type_name, used))
-                ws.append(["时间", "卡池", "稀有度", "名称", "档案序号"])
-                # 档案是"单次采集内部新在前、多次采集按跑的先后追加"，直接倒出来顺序是乱的，按时间与序号重排
-                for rec in sorted(groups[type_name], key=lambda r: (_record_time(r), -r.get("index", 0)), reverse=True):
-                    cells = rec["cells"]
-                    # 实测列序为 时间 / 卡池 / 名称；列数不足就把原文并到名称里，不做猜测
-                    time_, pool_, name_ = (
-                        (cells[0], cells[1], cells[-1]) if len(cells) >= 3 else ("", "", " / ".join(cells))
-                    )
-                    ws.append([_record_time(rec), pool_, rec["rarity"], name_, rec["index"]])
-            wb.save(out)
+            pattern = param.get("excel") or f"{archive}.xlsx"
+            out = _data_root() / pattern.format(ts=session.ts)
+            report_path = _data_root() / (param.get("report") or DEFAULT_REPORT)
 
-        report = param.get("report") or DEFAULT_REPORT
-        report_path = _data_root() / report
-        _write_report(report_path, groups, session, total)
+            def stage(path):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(prefix=".gacha-export-", dir=path.parent, delete=False) as f:
+                    temporary = pathlib.Path(f.name)
+                staged.append((temporary, path))
+                return temporary
+
+            if Workbook is not None and groups:
+                wb = Workbook()
+                try:
+                    wb.remove(wb.active)
+                    used = set()
+                    for type_name in _type_order(groups):
+                        ws = wb.create_sheet(_sheet_name(type_name, used))
+                        ws.append(["时间", "卡池", "稀有度", "名称", "档案序号"])
+                        for rec in sorted(groups[type_name],
+                                          key=lambda r: (_record_time(r), -(r.get("index") or 0)), reverse=True):
+                            ws.append([_record_time(rec), rec["cells"][1], rec["rarity"],
+                                       display_name(rec, _normalize_name), rec.get("index")])
+                            # OCR text is data, never an Excel formula.
+                            for cell in ws[ws.max_row]:
+                                if isinstance(cell.value, str):
+                                    cell.data_type = "s"
+                    wb.save(stage(out))
+                finally:
+                    wb.close()
+
+            # The contents should reference the real Excel filename, not the
+            # temporary report filename. Stage the report in a sibling folder
+            # so its basename (including any customized name) stays intact.
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix=".gacha-report-", dir=report_path.parent) as tmp:
+                report_stage = pathlib.Path(tmp) / report_path.name
+                _write_report(report_stage, groups, session, total)
+                for temporary, destination in staged:
+                    os.replace(temporary, destination)
+                os.replace(report_stage, report_path)
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            session.mark_partial(f"未能完整导出抽卡记录：{error}")
+            session.review_count = max(1, session.review_count)
+            _write_progress(session, "done")
+            _log(session.finish_reason)
+            return True
+        finally:
+            for temporary, _ in staged:
+                try:
+                    temporary.unlink(missing_ok=True)
+                except OSError as error:
+                    _log(f"无法清理导出临时文件：{error}")
         _write_progress(session, "done")
         _log(
             f"抽卡记录导出：本次新增 {session.new_count} 条 / 累计 {total} 条 / {len(groups)} 个追踪类型 "

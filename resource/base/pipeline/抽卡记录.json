@@ -111,6 +111,7 @@
                     "gate_roi": [414, 218, 425, 60],
                     "page_roi": [735, 625, 65, 36],
                     "max_pages": 200,
+                    "reconcile_v1": true,
                     "stop_on_known": true
                 },
                 "roi": [440, 275, 640, 350]

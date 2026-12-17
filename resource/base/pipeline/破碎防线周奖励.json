@@ -259,42 +259,8 @@
         "timeout": 8000,
         "rate_limit": 1000,
         "next": [
-            "破碎周奖_破碎防线_判断非周一",
             "破碎周奖_点击暗域左下角奖励"
         ]
-    },
-    "破碎周奖_破碎防线_判断非周一": {
-        "recognition": {
-            "type": "OCR",
-            "param": {
-                "roi": [
-                    205,
-                    182,
-                    170,
-                    50
-                ],
-                "expected": [
-                    "[1-5]\\s*天|[1-5]\\s*[dD]"
-                ]
-            }
-        },
-        "action": {
-            "type": "DoNothing"
-        },
-        "focus": {
-            "Node.Recognition.Succeeded": "本周不是周一（奖励已领过），跳过破碎防线"
-        },
-        "max_hit": 1,
-        "timeout": 5000,
-        "next": [
-            "破碎周奖_破碎防线_非周一退出"
-        ]
-    },
-    "破碎周奖_破碎防线_非周一退出": {
-        "next": [
-            "主菜单"
-        ],
-        "timeout": 6000
     },
     "破碎周奖_点击暗域左下角奖励": {
         "recognition": {

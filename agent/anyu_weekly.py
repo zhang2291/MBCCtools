@@ -137,9 +137,6 @@ def confirmed_broken_rewards(nodes):
 class BrokenRewardWeeklyGate(CustomAction):
     def run(self, context, argv):
         now = _now()
-        if now.weekday() != 0:
-            print("[破碎防线] 非北京时间周一，直接跳过，不进入页面", flush=True)
-            return False
         try:
             if read_week(state_path("broken_reward")) == week_key(now):
                 print("[破碎防线] 本周已确认领奖，直接跳过", flush=True)

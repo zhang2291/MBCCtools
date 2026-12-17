@@ -2,6 +2,7 @@
 import argparse
 from io import BytesIO
 from collections import Counter, defaultdict
+from itertools import groupby
 import datetime
 import functools
 import hashlib
@@ -14,11 +15,40 @@ import tempfile
 import uuid
 
 try:
-    from gacha_common import archive_lock as _file_lock, canonical_gacha_key
+    from gacha_common import KNOWN_SINNERS, archive_lock as _file_lock, canonical_gacha_key, _normalize_name
+    from gacha_reconcile import TIERS, display_name
 except ModuleNotFoundError as error:
     if error.name != "gacha_common":
         raise
-    from agent.gacha_common import archive_lock as _file_lock, canonical_gacha_key
+    from agent.gacha_common import KNOWN_SINNERS, archive_lock as _file_lock, canonical_gacha_key, _normalize_name
+    from agent.gacha_reconcile import TIERS, display_name
+
+
+def _display_name(row):
+    return display_name(row, _normalize_name)
+
+
+_OCR_META_FIELDS = ('raw_ocr_text', 'visual_rarity', 'name_unresolved', 'name_needs_rescan', 'verified_repair_name')
+
+
+def _excel_ocr_meta(row):
+    meta = {field: row[field] for field in _OCR_META_FIELDS if field in row}
+    return json.dumps(meta, ensure_ascii=False) if meta else None
+
+
+def _read_excel_ocr_meta(raw):
+    if not raw:
+        return {}
+    meta = json.loads(raw)
+    if (not isinstance(meta, dict) or set(meta) - set(_OCR_META_FIELDS)
+            or ('raw_ocr_text' in meta and not isinstance(meta['raw_ocr_text'], str))
+            or ('visual_rarity' in meta and meta['visual_rarity'] not in (None, '狂', '危', '普'))
+            or any(field in meta and type(meta[field]) is not bool
+                   for field in ('name_unresolved', 'name_needs_rescan'))
+            or ('verified_repair_name' in meta and
+                (not isinstance(meta['verified_repair_name'], str) or not meta['verified_repair_name'].strip()))):
+        raise ValueError('识别资料格式无效')
+    return meta
 
 
 DEFAULTS = ['新角色', '限定', '联动', '常驻', '复刻']
@@ -245,7 +275,7 @@ class Records:
                 cells = row.get('cells')
                 if not isinstance(cells, list) or len(cells) < 3 or not all(isinstance(cell, str) for cell in cells):
                     raise ValueError(f'{file.name} 第 {number} 行记录不完整，拒绝修改档案')
-                rows.append(dict(time=cells[0], pool=cells[1], name=cells[-1],
+                rows.append(dict(time=cells[0], pool=cells[1], name=_display_name(row),
                                  rarity=row.get('rarity'), tracking_type=row.get('type')))
                 removed.append(line)
             if removed:
@@ -315,38 +345,100 @@ class Records:
         except Exception:
             return {}
 
-    def _compute_hits(self, rows, catalog=None):
-        ordered = sorted(rows, key=lambda r: (self.time(r), -r.get('index', 0)))
+    def _review_seconds(self, category_id):
+        result = set()
+        for marker in self.archive(category_id).glob("*.review.json"):
+            try:
+                result.update(json.loads(marker.read_text(encoding="utf-8"))["seconds"])
+            except (ValueError, KeyError, TypeError, OSError):
+                result.add("")
+        return result
+
+    @staticmethod
+    def _has_game_list_order(bucket):
+        # A single native scan stores newest-first game rows with increasing
+        # indexes. Excel/recombined batches do not necessarily preserve this.
+        batch = Records._batch_identity(bucket[0])
+        pools = {r['cells'][1] for r in bucket}
+        indexes = [r.get("index") for r in bucket]
+        return bool(batch and len(pools) == 1
+                    and all(Records._batch_identity(r) == batch for r in bucket)
+                    and all(type(i) is int and i > 0 for i in indexes)
+                    and len(set(indexes)) == len(indexes)
+                    and max(indexes) - min(indexes) + 1 == len(indexes))
+
+    def _compute_hits(self, rows, catalog=None, review_seconds=()):
+        ordered = sorted(rows, key=lambda r: (self.time(r), -(r.get("index") or 0)))
         since_gold, seen_gold, guaranteed_next, hits = 0, False, False, []
         pull_by_id = {}
-        for r in ordered:
-            since_gold += 1
-            if r.get('rarity') == '狂':
-                pulls_str = str(since_gold) + ' 抽' if seen_gold else '—'
-                name = r['cells'][-1]
-                raw_up = _classify_up(r['cells'][1], r.get('type'), name, catalog)
-                if raw_up == '歪':
-                    up_status = '歪'
+        review_threat = "" in review_seconds
+        order_threat = False
+        order_estimated = False
+        gaps = iter(sorted(t for t in review_seconds if t))
+        next_gap = next(gaps, None)
+        for timestamp, group in groupby(ordered, self.time):
+            bucket = list(group)
+            while next_gap is not None and next_gap <= timestamp:
+                review_threat = True
+                next_gap = next(gaps, None)
+            modern = any("raw_ocr_text" in r for r in bucket)
+            same_second_gold = modern and len(bucket) > 1 and any(r.get("rarity") == "狂" for r in bucket)
+            list_order = same_second_gold and self._has_game_list_order(bucket)
+            order_uncertain = same_second_gold and not list_order
+            order_estimated = order_estimated or list_order
+            review_uncertain = (timestamp in review_seconds
+                                or (modern and any(r.get("rarity") not in TIERS for r in bucket)))
+            review_threat = review_threat or review_uncertain
+            order_threat = order_threat or order_uncertain
+            threatened = review_threat or order_threat
+            multi_gold = modern and sum(r.get("rarity") == "狂" for r in bucket) > 1
+            # Positions within a same-second batch can remain unknown even
+            # though its single gold has an unambiguous order among gold hits.
+            if review_threat or multi_gold:
+                guaranteed_next = None
+            for r in bucket:
+                since_gold += 1
+                if r.get("rarity") != "狂":
+                    continue
+                has_interval = not threatened
+                by_list = has_interval and order_estimated
+                pulls_str = "待确认" if threatened else (str(since_gold) + " 抽" if has_interval else "—")
+                name = _display_name(r)
+                raw_up = "" if name == "名称待识别" or review_uncertain or multi_gold else _classify_up(
+                    r["cells"][1], r.get("type"), name, catalog)
+                up_status = ""
+                if raw_up == "歪":
+                    if not review_threat:
+                        up_status = "歪"
                     guaranteed_next = True
-                elif raw_up == 'UP':
-                    if guaranteed_next:
-                        up_status = '大保底'
-                        guaranteed_next = False
+                elif raw_up == "UP":
+                    if not review_threat and guaranteed_next is not None:
+                        up_status = "大保底" if guaranteed_next else "UP"
+                    # A confirmed UP resolves the chain for the next gold even
+                    # when this one's incoming guarantee wasn't knowable.
+                    guaranteed_next = False
+                elif r.get("type") != "常驻":
+                    if review_threat or multi_gold or modern or guaranteed_next is None:
+                        guaranteed_next = None
                     else:
-                        up_status = 'UP'
                         guaranteed_next = False
-                else:
-                    up_status = ''
-                    if r.get('type') != '常驻':
-                        guaranteed_next = False
-                hits.append(dict(Time=self.time(r), Pool=r['cells'][1], Name=name,
-                                 Pulls=pulls_str,
-                                 PullCount=since_gold if seen_gold else None,
-                                 UpStatus=up_status,
-                                 Note='' if seen_gold else '首狂'))
-                pull_by_id[id(r)] = str(since_gold) if seen_gold else '—'
+                hits.append(dict(Time=timestamp, Pool=r["cells"][1], Name=name, Pulls=pulls_str,
+                                 PullCount=since_gold if has_interval else None, UpStatus=up_status,
+                                 OrderEstimated=by_list,
+                                 Note=("待重扫" if review_threat else "同秒顺序未确认" if order_threat
+                                       else "从第一条记录算起" if not seen_gold
+                                       else "")))
+                pull_by_id[id(r)] = str(since_gold) if has_interval else pulls_str
                 since_gold = 0
                 seen_gold = True
+                review_threat = review_uncertain or "" in review_seconds
+                order_threat = order_uncertain
+                order_estimated = list_order
+                threatened = review_threat or order_threat
+        # The existing pity meter has no place to label a list-based estimate.
+        if (review_threat or order_threat or order_estimated or next_gap is not None
+                or (not seen_gold and any("raw_ocr_text" in r for r in ordered))):
+            since_gold = None
         return ordered, hits, since_gold, pull_by_id
 
     def snapshot(self, category_id, pool=''):
@@ -360,9 +452,11 @@ class Records:
             categories = available + ([] if (self.root / '.gacha-legacy-hidden').exists() else [self.category('legacy')])
             catalog = self._load_up_banners()
             cached_reads = {}
+            review_by_category = {}
             skipped = []
             for c in categories:
                 cached_reads[c['id']] = self.read(c['id'], skipped=skipped)
+                review_by_category[c['id']] = self._review_seconds(c['id'])
 
             if is_all:
                 rows = []
@@ -371,10 +465,10 @@ class Records:
                 for c in categories:
                     data = cached_reads[c['id']]
                     rows.extend(data)
-                    _, c_hits, _, c_pulls = self._compute_hits(data, catalog=catalog)
+                    _, c_hits, _, c_pulls = self._compute_hits(data, catalog=catalog, review_seconds=review_by_category[c['id']])
                     hits.extend(c_hits)
                     pull_by_id.update(c_pulls)
-                ordered = sorted(rows, key=lambda r: (self.time(r), -r.get('index', 0)))
+                ordered = sorted(rows, key=lambda r: (self.time(r), -(r.get('index') or 0)))
                 hits.sort(key=lambda h: h['Time'])
                 since_gold = None
             else:
@@ -382,9 +476,9 @@ class Records:
                 if rows is None:
                     rows = self.read(category_id, skipped=skipped)
                     cached_reads[category_id] = rows
-                ordered, hits, since_gold, pull_by_id = self._compute_hits(rows, catalog=catalog)
+                ordered, hits, since_gold, pull_by_id = self._compute_hits(rows, catalog=catalog, review_seconds=review_by_category.get(category_id, ()))
 
-            latest = sorted(rows, key=lambda r: (self.time(r), -r.get('index', 0)), reverse=True)
+            latest = sorted(rows, key=lambda r: (self.time(r), -(r.get('index') or 0)), reverse=True)
             pools = list(dict.fromkeys(r['cells'][1] for r in latest))
 
         if pool:
@@ -403,8 +497,8 @@ class Records:
         all_total = sum(item['Total'] for item in summaries)
         all_gold = sum(item['Gold'] for item in summaries)
 
-        # 出狂间隔分布（排除首狂）
-        known_intervals = [h['PullCount'] for h in hits if h['PullCount'] is not None]
+        # 出狂间隔分布（首狂从第一条记录算起，排除按列表估算的间隔）
+        known_intervals = [h['PullCount'] for h in hits if h['PullCount'] is not None and not h['OrderEstimated']]
         buckets = [0] * 8
         for iv in known_intervals:
             buckets[min(7, max(0, (iv - 1) // 10))] += 1
@@ -436,7 +530,8 @@ class Records:
         else:
             up_summary = ''
 
-        tracked_known = [h['PullCount'] for h in hits if h.get('UpStatus') and h.get('PullCount') is not None]
+        tracked_known = [h['PullCount'] for h in hits if h.get('UpStatus') and h['PullCount'] is not None
+                         and not h['OrderEstimated']]
         if up_total > 0 and tracked_known:
             tracked_avg_gold = sum(tracked_known) / len(tracked_known)
             expected_golds_per_up = 2.0 - (up_wins / up_total)
@@ -459,9 +554,15 @@ class Records:
                     average=f'{len(rows)/rares:.1f}' if rares else '—',
                     buckets=buckets, median=median, best=best, worst=worst,
                     skipped=skipped,
+                    review=(sum(len(times) for times in review_by_category.values()) if is_all
+                             else len(review_by_category.get(category_id, ()))) +
+                            sum("raw_ocr_text" in row and (
+                                row.get("rarity") not in TIERS
+                                or (row.get("rarity") == "狂" and _display_name(row) == "名称待识别")
+                            ) for row in rows),
                     hits=list(reversed(hits)),
                     details=[dict(Time=self.time(r), Pool=r['cells'][1], Type=r.get('type') or '未判',
-                                  Rarity=r.get('rarity') or '未判', Name=r['cells'][-1],
+                                  Rarity=r.get('rarity') or '未判', Name=_display_name(r),
                                   Pulls=pull_by_id.get(id(r), '')) for r in reversed(ordered)])
 
     def export(self, category_id, destination, pool=''):
@@ -469,7 +570,7 @@ class Records:
             rows = self.read(category_id)
             if pool:
                 rows = [r for r in rows if r['cells'][1] == pool]
-            rows.sort(key=lambda r: (self.time(r), -r.get('index', 0)), reverse=True)
+            rows.sort(key=lambda r: (self.time(r), -(r.get('index') or 0)), reverse=True)
             dest = Path(destination)
             name = self.category(category_id)['name']
             if dest.suffix.lower() == '.xlsx':
@@ -477,10 +578,10 @@ class Records:
                 wb = Workbook()
                 ws = wb.active
                 ws.title = '抽卡记录'
-                ws.append(['池子类型', '追踪类型', '时间', '卡池', '稀有度', '名称', '档案序号', '原始列'])
+                ws.append(['池子类型', '追踪类型', '时间', '卡池', '稀有度', '名称', '档案序号', '原始列', '识别资料'])
                 for r in rows:
                     values = [name, r.get('type') or '未判', self.time(r), r['cells'][1], r.get('rarity') or '未判',
-                              r['cells'][-1], r.get('index', 0), json.dumps(r['cells'], ensure_ascii=False)]
+                              _display_name(r), r.get('index', 0), json.dumps(r['cells'], ensure_ascii=False), _excel_ocr_meta(r)]
                     ws.append(values)
                     for cell in ws[ws.max_row]:
                         if isinstance(cell.value, str):
@@ -490,6 +591,7 @@ class Records:
                 for col in 'ABCDEFG':
                     ws.column_dimensions[col].width = 23
                 ws.column_dimensions['H'].hidden = True
+                ws.column_dimensions['I'].hidden = True
                 wb.save(dest)
             else:
                 def escape(value):
@@ -498,7 +600,7 @@ class Records:
                 lines = [f'# {name} · 抽卡记录', '', f"已记录 {len(rows)} 抽，狂 {stats['gold']} 个，样本平均 {stats['average']} 抽/狂。", '',
                          '|时间|游戏追踪类型|卡池|稀有度|角色|', '|---|---|---|---|---|']
                 for r in rows:
-                    lines.append('|'+'|'.join(escape(v) for v in [self.time(r),r.get('type'),r['cells'][1],r.get('rarity'),r['cells'][-1]])+'|')
+                    lines.append('|'+'|'.join(escape(v) for v in [self.time(r),r.get('type'),r['cells'][1],r.get('rarity'),_display_name(r)])+'|')
                 dest.write_text('\n'.join(lines)+'\n', encoding='utf-8')
             return dict(count=len(rows), path=str(dest))
 
@@ -506,7 +608,7 @@ class Records:
         with _file_lock(self.root):
             from openpyxl import Workbook
             categories = self.categories() + ([] if (self.root / '.gacha-legacy-hidden').exists() else [self.category('legacy')])
-            headers = ['池子类型', '追踪类型', '时间', '卡池', '稀有度', '名称', '档案序号', '原始列']
+            headers = ['池子类型', '追踪类型', '时间', '卡池', '稀有度', '名称', '档案序号', '原始列', '识别资料']
             dest = Path(destination)
             wb = Workbook()
             ws = wb.active
@@ -519,9 +621,9 @@ class Records:
             for category in categories:
                 catalog.append([category['name']])
                 catalog.cell(catalog.max_row, 1).data_type = 's'
-                rows = sorted(self.read(category['id']), key=lambda r: (self.time(r), -r.get('index', 0)), reverse=True)
+                rows = sorted(self.read(category['id']), key=lambda r: (self.time(r), -(r.get('index') or 0)), reverse=True)
                 for row in rows:
-                    values = [category['name'], row.get('type') or '未判', self.time(row), row['cells'][1], row.get('rarity') or '未判', row['cells'][-1], row.get('index', 0), json.dumps(row['cells'], ensure_ascii=False)]
+                    values = [category['name'], row.get('type') or '未判', self.time(row), row['cells'][1], row.get('rarity') or '未判', _display_name(row), row.get('index', 0), json.dumps(row['cells'], ensure_ascii=False), _excel_ocr_meta(row)]
                     ws.append(values)
                     for cell in ws[ws.max_row]:
                         if isinstance(cell.value, str): cell.data_type = 's'
@@ -531,6 +633,7 @@ class Records:
             ws.auto_filter.ref = ws.dimensions
             for col in 'ABCDEFG': ws.column_dimensions[col].width = 23
             ws.column_dimensions['H'].hidden = True
+            ws.column_dimensions['I'].hidden = True
             if dest.suffix.lower() == '.xlsx': wb.save(dest)
             else: dest.write_text('\n'.join(lines) + '\n', encoding='utf-8')
             wb.close()
@@ -645,6 +748,7 @@ class Records:
         from openpyxl import load_workbook
         if Path(source).stat().st_size > 32 * 1024 * 1024:
             raise ValueError('Excel 文件超过 32 MB')
+        expected_category = self.category(category_id)['name']
         wb = load_workbook(BytesIO(Path(source).read_bytes()), read_only=True, data_only=False)
         incoming = []
         try:
@@ -662,23 +766,44 @@ class Records:
                         i=columns.get(k)
                         return str(row[i].value) if i is not None and i < len(row) and row[i].value is not None else fallback
                     exported_category = value('池子类型')
-                    if exported_category and exported_category != self.category(category_id)['name']:
+                    if exported_category and exported_category != expected_category:
                         raise ValueError(f'文件池子类型为“{exported_category}”，与当前选择不同；请先选择相同类型，避免混档')
                     original = value('原始列')
+                    meta = _read_excel_ocr_meta(value('识别资料'))
+                    if meta and not original:
+                        raise ValueError('识别资料需要原始列，请保留导出的原始列')
                     cells = json.loads(original) if original else [value('时间'),value('卡池'),value('名称')]
                     if not isinstance(cells, list) or len(cells) < 3 or not all(isinstance(x,str) for x in cells):
                         raise ValueError('原始列格式无效')
-                    if not all([cells[0],cells[1],cells[-1]]): raise ValueError('明细存在空时间、卡池或角色')
+                    if not cells[0] or not cells[1] or (not cells[-1] and not meta.get('name_unresolved')):
+                        raise ValueError('明细存在空时间、卡池或角色')
+                    if ('verified_repair_name' in meta
+                            and (meta['verified_repair_name'] != cells[-1]
+                                 or 'raw_ocr_text' not in meta or meta.get('name_unresolved'))):
+                        raise ValueError('复核后的名称与原始列不一致')
                     cells[1] = _normalize_pool(cells[1])
-                    if original and [self.time(dict(cells=cells)),cells[1],cells[-1]] != [value('时间'),_normalize_pool(value('卡池')),value('名称')]:
+                    rarity = value('稀有度')
+                    record = dict(cells=cells, rarity=None if meta and rarity in ('', '未判') else rarity,
+                                  type=value('追踪类型', ws.title), **meta)
+                    accepted_names = {cells[-1]}
+                    if meta:
+                        accepted_names.add(_display_name(record))
+                        if meta.get('name_unresolved'):
+                            # A formerly unresolved gold may resolve after the catalog changes.
+                            accepted_names.add('名称待识别')
+                    if original and (
+                        [self.time(record), cells[1]] != [value('时间'), _normalize_pool(value('卡池'))]
+                        or value('名称') not in accepted_names
+                    ):
                         raise ValueError('明细已修改但原始列未同步，请移除原始列后再导入')
-                    key = canonical_key(cells, fallback_key=re.sub(r'\s+','',''.join(cells)))
-                    incoming.append(dict(key=key, cells=cells,
-                                         rarity=value('稀有度'), type=value('追踪类型',ws.title)))
+                    record['key'] = canonical_key(cells, fallback_key=re.sub(r'\s+', '', ''.join(cells)))
+                    incoming.append(record)
                     if len(incoming)>100000: raise ValueError('导入最多支持 100000 条记录')
         finally:
             wb.close()
         with _file_lock(self.root):
+            if self.category(category_id)['name'] != expected_category:
+                raise ValueError('导入期间档案类型发生变化，请重新选择档案')
             existing = self.read(category_id)
             # 去重键口径与 gacha.py 保持完全一致：统一标准 canonical_key 统计出现次数
             identity = lambda r: canonical_key(r.get('cells'), r.get('key'))
@@ -692,7 +817,7 @@ class Records:
             archive=self.archive(category_id); archive.mkdir(parents=True,exist_ok=True)
             target=archive/'导入.jsonl'
             old=target.read_text(encoding='utf-8-sig') if target.exists() else ''
-            index=max((r.get('index',0) for r in existing),default=0)
+            index=max((r.get('index') or 0 for r in existing),default=0)
             temp=target.with_suffix('.tmp')
             with temp.open('w',encoding='utf-8') as f:
                 f.write(old.rstrip()+'\n' if old.strip() else '')

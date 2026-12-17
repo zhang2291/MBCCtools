@@ -233,13 +233,15 @@
         "post_delay": 800,
         "timeout": 4000,
         "focus": {
-            "Node.Action.Succeeded": "兑换狂乱精粹"
+            "Node.Action.Succeeded": "打开物资详情：狂乱精粹"
         },
         "next": [
+            "密盟兑换_试走确认详情",
             "密盟兑换_数量拉满"
         ],
         "on_error": [
-            "密盟兑换_关闭详情弹窗"
+            "密盟兑换_关闭详情弹窗",
+            "密盟兑换_试走未确认详情"
         ]
     },
     "密盟兑换_物资_狄斯币": {
@@ -266,13 +268,15 @@
         "post_delay": 800,
         "timeout": 4000,
         "focus": {
-            "Node.Action.Succeeded": "兑换狄斯币"
+            "Node.Action.Succeeded": "打开物资详情：狄斯币"
         },
         "next": [
+            "密盟兑换_试走确认详情",
             "密盟兑换_数量拉满"
         ],
         "on_error": [
-            "密盟兑换_关闭详情弹窗"
+            "密盟兑换_关闭详情弹窗",
+            "密盟兑换_试走未确认详情"
         ]
     },
     "密盟兑换_物资_记忆碎片": {
@@ -299,13 +303,15 @@
         "post_delay": 800,
         "timeout": 4000,
         "focus": {
-            "Node.Action.Succeeded": "兑换记忆碎片"
+            "Node.Action.Succeeded": "打开物资详情：记忆碎片"
         },
         "next": [
+            "密盟兑换_试走确认详情",
             "密盟兑换_数量拉满"
         ],
         "on_error": [
-            "密盟兑换_关闭详情弹窗"
+            "密盟兑换_关闭详情弹窗",
+            "密盟兑换_试走未确认详情"
         ]
     },
     "密盟兑换_物资_中阶材料补给箱": {
@@ -332,13 +338,15 @@
         "post_delay": 800,
         "timeout": 4000,
         "focus": {
-            "Node.Action.Succeeded": "兑换中阶材料补给箱"
+            "Node.Action.Succeeded": "打开物资详情：中阶材料补给箱"
         },
         "next": [
+            "密盟兑换_试走确认详情",
             "密盟兑换_数量拉满"
         ],
         "on_error": [
-            "密盟兑换_关闭详情弹窗"
+            "密盟兑换_关闭详情弹窗",
+            "密盟兑换_试走未确认详情"
         ]
     },
     "密盟兑换_物资_高阶材料补给箱": {
@@ -365,13 +373,15 @@
         "post_delay": 800,
         "timeout": 4000,
         "focus": {
-            "Node.Action.Succeeded": "兑换高阶材料补给箱"
+            "Node.Action.Succeeded": "打开物资详情：高阶材料补给箱"
         },
         "next": [
+            "密盟兑换_试走确认详情",
             "密盟兑换_数量拉满"
         ],
         "on_error": [
-            "密盟兑换_关闭详情弹窗"
+            "密盟兑换_关闭详情弹窗",
+            "密盟兑换_试走未确认详情"
         ]
     },
     "密盟兑换_物资_低阶材料补给箱": {
@@ -398,13 +408,15 @@
         "post_delay": 800,
         "timeout": 4000,
         "focus": {
-            "Node.Action.Succeeded": "兑换低阶材料补给箱"
+            "Node.Action.Succeeded": "打开物资详情：低阶材料补给箱"
         },
         "next": [
+            "密盟兑换_试走确认详情",
             "密盟兑换_数量拉满"
         ],
         "on_error": [
-            "密盟兑换_关闭详情弹窗"
+            "密盟兑换_关闭详情弹窗",
+            "密盟兑换_试走未确认详情"
         ]
     },
     "密盟兑换_物资_技能模组Ⅰ": {
@@ -431,13 +443,15 @@
         "post_delay": 800,
         "timeout": 4000,
         "focus": {
-            "Node.Action.Succeeded": "兑换技能模组Ⅰ"
+            "Node.Action.Succeeded": "打开物资详情：技能模组Ⅰ"
         },
         "next": [
+            "密盟兑换_试走确认详情",
             "密盟兑换_数量拉满"
         ],
         "on_error": [
-            "密盟兑换_关闭详情弹窗"
+            "密盟兑换_关闭详情弹窗",
+            "密盟兑换_试走未确认详情"
         ]
     },
     "密盟兑换_物资_技能模组Ⅱ": {
@@ -464,13 +478,15 @@
         "post_delay": 800,
         "timeout": 4000,
         "focus": {
-            "Node.Action.Succeeded": "兑换技能模组Ⅱ"
+            "Node.Action.Succeeded": "打开物资详情：技能模组Ⅱ"
         },
         "next": [
+            "密盟兑换_试走确认详情",
             "密盟兑换_数量拉满"
         ],
         "on_error": [
-            "密盟兑换_关闭详情弹窗"
+            "密盟兑换_关闭详情弹窗",
+            "密盟兑换_试走未确认详情"
         ]
     },
     "密盟兑换_物资_技能模组Ⅲ": {
@@ -497,16 +513,40 @@
         "post_delay": 800,
         "timeout": 4000,
         "focus": {
-            "Node.Action.Succeeded": "兑换技能模组Ⅲ"
+            "Node.Action.Succeeded": "打开物资详情：技能模组Ⅲ"
         },
         "next": [
+            "密盟兑换_试走确认详情",
             "密盟兑换_数量拉满"
         ],
         "on_error": [
-            "密盟兑换_关闭详情弹窗"
+            "密盟兑换_关闭详情弹窗",
+            "密盟兑换_试走未确认详情"
         ]
     },
+    "密盟兑换_试走确认详情": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [905, 539, 119, 52],
+                "expected": ["购买", "購買"]
+            }
+        },
+        "action": "DoNothing",
+        "next": [],
+        "focus": {
+            "Node.Action.Succeeded": "试走完成：已打开物资详情，没有兑换"
+        }
+    },
+    "密盟兑换_试走未确认详情": {
+        "action": "DoNothing",
+        "next": [],
+        "focus": {
+            "Node.Action.Succeeded": "试走结束：未能确认物资详情，没有兑换"
+        }
+    },
     "密盟兑换_数量拉满": {
+        "enabled": false,
         "recognition": {
             "type": "TemplateMatch",
             "param": {
@@ -523,10 +563,7 @@
             }
         },
         "action": "DoNothing",
-        "next": [],
-        "focus": {
-            "Node.Action.Succeeded": "试走完成：停在详情，没有兑换"
-        }
+        "next": []
     },
     "密盟兑换_购买": {
         "action": {
@@ -586,6 +623,7 @@
         }
     },
     "密盟兑换_关闭详情弹窗": {
+        "enabled": false,
         "action": {
             "type": "Click",
             "param": {
