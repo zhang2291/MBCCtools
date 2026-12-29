@@ -65,6 +65,7 @@ class UpstreamOptInTasksTest(unittest.TestCase):
         nodes = document("resource/base/pipeline/密盟兑换.json")
         cap = nodes["密盟兑换_数量拉满"]
         purchase = "密盟兑换_购买"
+        self.assertFalse(cap["enabled"])
         self.assertEqual("DoNothing", cap["action"])
         self.assertEqual([], cap["next"])
         self.assertFalse(nodes[purchase]["enabled"])
@@ -73,6 +74,7 @@ class UpstreamOptInTasksTest(unittest.TestCase):
             self.assertNotIn(purchase, node.get("on_error", []))
         opt_in = mode["cases"][1]["pipeline_override"]
         self.assertTrue(opt_in[purchase]["enabled"])
+        self.assertTrue(opt_in["密盟兑换_数量拉满"]["enabled"])
         self.assertEqual([purchase], opt_in["密盟兑换_数量拉满"]["next"])
 
     def test_exchange_preview_never_returns_to_loop_after_opening_details(self):
@@ -84,9 +86,25 @@ class UpstreamOptInTasksTest(unittest.TestCase):
         items = [n for n in preview if n.startswith("密盟兑换_物资_")]
         self.assertEqual(9, len(items))
         self.assertEqual(["[JumpBack]" + n if n in items else n for n in preview], purchase)
+        confirm = "密盟兑换_试走确认详情"
+        missed = "密盟兑换_试走未确认详情"
+        close = "密盟兑换_关闭详情弹窗"
+        cap = "密盟兑换_数量拉满"
+        opt_in = mode["cases"][1]["pipeline_override"]
         for n in items:
-            self.assertEqual(["密盟兑换_数量拉满"], nodes[n]["next"])
-        self.assertEqual([], nodes["密盟兑换_数量拉满"]["next"])
+            item = nodes[n]
+            self.assertEqual([confirm, cap], item["next"])
+            self.assertEqual([close, missed], item["on_error"])
+            self.assertIn("打开物资详情", item["focus"]["Node.Action.Succeeded"])
+        for node in (confirm, missed):
+            self.assertEqual("DoNothing", nodes[node]["action"])
+            self.assertEqual([], nodes[node]["next"])
+            self.assertFalse(opt_in[node]["enabled"])
+            self.assertIn("没有兑换", nodes[node]["focus"]["Node.Action.Succeeded"])
+        self.assertEqual("OCR", nodes[confirm]["recognition"]["type"])
+        self.assertFalse(nodes[close]["enabled"])
+        self.assertTrue(opt_in[close]["enabled"])
+        self.assertEqual([], nodes[cap]["next"])
 
     def test_custom_actions_templates_and_fixed_targets(self):
         all_nodes = {key for file in (ROOT / "resource/base/pipeline").glob("*.json")
@@ -214,14 +232,16 @@ class UpstreamOptInTasksTest(unittest.TestCase):
                 self.assertEqual(direction == "向下", param["begin"][1] > param["end"][0][1])
 
     def test_broken_reward_skip_precedes_navigation_and_never_marks_partial(self):
-        monday = datetime(2026, 12, 7, 0, 1, tzinfo=ANYU.SERVER_ZONE)
-        sunday = datetime(2026, 12, 6, 23, 59, tzinfo=ANYU.SERVER_ZONE)
+        missed_monday = datetime(2026, 12, 8, 0, 1, tzinfo=ANYU.SERVER_ZONE)
+        sunday = datetime(2026, 12, 13, 23, 59, tzinfo=ANYU.SERVER_ZONE)
+        next_week = datetime(2026, 12, 14, 0, 0, tzinfo=ANYU.SERVER_ZONE)
+        pipeline = document("resource/base/pipeline/破碎防线周奖励.json")
+        self.assertEqual(["破碎周奖_点击暗域左下角奖励"],
+                         pipeline["破碎周奖_暗域主界面已就绪"]["next"])
         nodes = [SimpleNamespace(name=x, action=SimpleNamespace(success=True))
                  for x in sorted(ANYU.BROKEN_REWARD_TABS | ANYU.BROKEN_REWARD_CONFIRMATIONS)]
         with TemporaryDirectory() as folder, patch.dict("os.environ", {"MBCC_DATA_DIR": folder}):
-            with patch.object(ANYU, "_now", return_value=sunday):
-                self.assertFalse(ANYU.BrokenRewardWeeklyGate().run(None, None))
-            with patch.object(ANYU, "_now", return_value=monday):
+            with patch.object(ANYU, "_now", return_value=missed_monday):
                 self.assertTrue(ANYU.BrokenRewardWeeklyGate().run(None, None))
                 no_tabs = [n for n in nodes if n.name not in ANYU.BROKEN_REWARD_TABS]
                 args = SimpleNamespace(task_detail=SimpleNamespace(nodes=no_tabs))
@@ -231,6 +251,10 @@ class UpstreamOptInTasksTest(unittest.TestCase):
                 ANYU.BrokenRewardMarkRun().run(None, args)
                 self.assertFalse(ANYU.BrokenRewardWeeklyGate().run(None, None))
                 self.assertIsNone(ANYU.read_week(ANYU.state_path("anyu")))
+            with patch.object(ANYU, "_now", return_value=sunday):
+                self.assertFalse(ANYU.BrokenRewardWeeklyGate().run(None, None))
+            with patch.object(ANYU, "_now", return_value=next_week):
+                self.assertTrue(ANYU.BrokenRewardWeeklyGate().run(None, None))
 
 
 if __name__ == "__main__":
