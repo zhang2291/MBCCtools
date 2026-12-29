@@ -72,18 +72,28 @@
             }
         },
         "action": {
-            "type": "Click"
+            "type": "Click",
+            "param": {
+                "target": [
+                    937,
+                    644,
+                    1,
+                    1
+                ]
+            }
         },
         "focus": {
             "Node.Action.Succeeded": "导航：尝试经危机管理进入"
         },
         "post_delay": 2000,
         "post_wait_freezes": 500,
-        "max_hit": 1,
+        "max_hit": 3,
         "timeout": 6000,
         "next": [
             "暗域_找暗域",
+            "暗域_内海入口",
             "暗域_进狄斯",
+            "暗域_进危机管理",
             "[JumpBack]主菜单"
         ]
     },
@@ -446,11 +456,7 @@
         "max_hit": 6,
         "timeout": 20000,
         "next": [
-            "暗域_每周门闩",
-            "暗域_情报1_点卡片",
-            "暗域_情报2_点卡片",
-            "暗域_情报3_点卡片",
-            "暗域_收工"
+            "暗域_每周门闩"
         ]
     },
     "暗域_每周门闩": {
@@ -605,8 +611,7 @@
         "post_wait_freezes": 800,
         "timeout": 6000,
         "next": [
-            "暗域_情报1_详情",
-            "暗域_主界面"
+            "暗域_情报1_详情"
         ]
     },
     "暗域_情报1_详情": {
@@ -634,8 +639,7 @@
         "max_hit": 3,
         "timeout": 8000,
         "next": [
-            "暗域_情报1_选择增益",
-            "暗域_主界面"
+            "暗域_情报1_选择增益"
         ]
     },
     "暗域_情报1_选择增益": {
@@ -1019,45 +1023,13 @@
         "focus": {
             "Node.Action.Succeeded": "点作战开始"
         },
-        "max_hit": 4,
+        "max_hit": 3,
         "post_delay": 2500,
         "timeout": 8000,
         "next": [
-            "暗域_情报1_循环"
-        ]
-    },
-    "暗域_情报1_循环": {
-        "recognition": {
-            "type": "DirectHit",
-            "param": {
-                "roi": [
-                    0,
-                    0,
-                    1280,
-                    720
-                ]
-            }
-        },
-        "action": {
-            "type": "DoNothing"
-        },
-        "focus": {
-            "Node.Recognition.Succeeded": "情报1战斗循环"
-        },
-        "rate_limit": 800,
-        "max_hit": 60,
-        "timeout": 90000,
-        "next": [
-            "暗域_情报1_开战确认",
-            "暗域_情报1_菜单重开",
-            "暗域_情报1_菜单放弃",
             "暗域_情报1_战斗内",
-            "暗域_情报1_作战开始",
-            "暗域_情报1_已回详情"
-        ],
-        "on_error": [
-            "暗域_主界面",
-            "主菜单"
+            "暗域_情报1_开战确认",
+            "暗域_情报1_作战开始"
         ]
     },
     "暗域_情报1_开战确认": {
@@ -1092,11 +1064,13 @@
         "focus": {
             "Node.Action.Succeeded": "关掉开战提示（等级过低＋烙印不完整），确定开战"
         },
-        "max_hit": 12,
+        "max_hit": 3,
         "post_delay": 2500,
         "timeout": 6000,
         "next": [
-            "暗域_情报1_循环"
+            "暗域_情报1_战斗内",
+            "暗域_情报1_开战确认",
+            "暗域_情报1_作战开始"
         ]
     },
     "暗域_情报1_菜单重开": {
@@ -1127,14 +1101,14 @@
             }
         },
         "focus": {
-            "Node.Action.Succeeded": "重新开始"
+            "Node.Action.Succeeded": "情报1：第 1/3 次重开"
         },
-        "max_hit": 3,
+        "max_hit": 1,
         "post_delay": 4000,
         "post_wait_freezes": 800,
         "timeout": 6000,
         "next": [
-            "暗域_情报1_循环"
+            "暗域_情报1_作战开始_2"
         ]
     },
     "暗域_情报1_菜单放弃": {
@@ -1165,7 +1139,7 @@
             }
         },
         "focus": {
-            "Node.Action.Succeeded": "点放弃行动"
+            "Node.Action.Succeeded": "情报1：第 4 次进战，放弃行动"
         },
         "max_hit": 1,
         "post_delay": 1500,
@@ -1202,13 +1176,14 @@
             }
         },
         "focus": {
-            "Node.Action.Succeeded": "战斗中打开暂停菜单"
+            "Node.Recognition.Succeeded": "情报1：确认第 1/4 次进入战斗"
         },
-        "max_hit": 12,
+        "max_hit": 3,
         "post_delay": 2000,
         "timeout": 8000,
         "next": [
-            "暗域_情报1_循环"
+            "暗域_情报1_菜单重开",
+            "暗域_情报1_战斗内"
         ]
     },
     "暗域_情报1_确认放弃": {
@@ -1355,9 +1330,7 @@
         "post_delay": 2000,
         "timeout": 6000,
         "next": [
-            "暗域_主界面",
-            "[JumpBack]关闭界面",
-            "主菜单"
+            "暗域_情报1_已返回主界面"
         ]
     },
     "暗域_情报2_点卡片": {
@@ -1391,8 +1364,7 @@
         "post_wait_freezes": 800,
         "timeout": 6000,
         "next": [
-            "暗域_情报2_详情",
-            "暗域_主界面"
+            "暗域_情报2_详情"
         ]
     },
     "暗域_情报2_详情": {
@@ -1420,8 +1392,7 @@
         "max_hit": 3,
         "timeout": 8000,
         "next": [
-            "暗域_情报2_选择增益",
-            "暗域_主界面"
+            "暗域_情报2_选择增益"
         ]
     },
     "暗域_情报2_选择增益": {
@@ -1805,45 +1776,13 @@
         "focus": {
             "Node.Action.Succeeded": "点作战开始"
         },
-        "max_hit": 4,
+        "max_hit": 3,
         "post_delay": 2500,
         "timeout": 8000,
         "next": [
-            "暗域_情报2_循环"
-        ]
-    },
-    "暗域_情报2_循环": {
-        "recognition": {
-            "type": "DirectHit",
-            "param": {
-                "roi": [
-                    0,
-                    0,
-                    1280,
-                    720
-                ]
-            }
-        },
-        "action": {
-            "type": "DoNothing"
-        },
-        "focus": {
-            "Node.Recognition.Succeeded": "情报2战斗循环"
-        },
-        "rate_limit": 800,
-        "max_hit": 60,
-        "timeout": 90000,
-        "next": [
-            "暗域_情报2_开战确认",
-            "暗域_情报2_菜单重开",
-            "暗域_情报2_菜单放弃",
             "暗域_情报2_战斗内",
-            "暗域_情报2_作战开始",
-            "暗域_情报2_已回详情"
-        ],
-        "on_error": [
-            "暗域_主界面",
-            "主菜单"
+            "暗域_情报2_开战确认",
+            "暗域_情报2_作战开始"
         ]
     },
     "暗域_情报2_开战确认": {
@@ -1878,11 +1817,13 @@
         "focus": {
             "Node.Action.Succeeded": "关掉开战提示（等级过低＋烙印不完整），确定开战"
         },
-        "max_hit": 12,
+        "max_hit": 3,
         "post_delay": 2500,
         "timeout": 6000,
         "next": [
-            "暗域_情报2_循环"
+            "暗域_情报2_战斗内",
+            "暗域_情报2_开战确认",
+            "暗域_情报2_作战开始"
         ]
     },
     "暗域_情报2_菜单重开": {
@@ -1913,14 +1854,14 @@
             }
         },
         "focus": {
-            "Node.Action.Succeeded": "重新开始"
+            "Node.Action.Succeeded": "情报2：第 1/3 次重开"
         },
-        "max_hit": 3,
+        "max_hit": 1,
         "post_delay": 4000,
         "post_wait_freezes": 800,
         "timeout": 6000,
         "next": [
-            "暗域_情报2_循环"
+            "暗域_情报2_作战开始_2"
         ]
     },
     "暗域_情报2_菜单放弃": {
@@ -1951,7 +1892,7 @@
             }
         },
         "focus": {
-            "Node.Action.Succeeded": "点放弃行动"
+            "Node.Action.Succeeded": "情报2：第 4 次进战，放弃行动"
         },
         "max_hit": 1,
         "post_delay": 1500,
@@ -1988,13 +1929,14 @@
             }
         },
         "focus": {
-            "Node.Action.Succeeded": "战斗中打开暂停菜单"
+            "Node.Recognition.Succeeded": "情报2：确认第 1/4 次进入战斗"
         },
-        "max_hit": 12,
+        "max_hit": 3,
         "post_delay": 2000,
         "timeout": 8000,
         "next": [
-            "暗域_情报2_循环"
+            "暗域_情报2_菜单重开",
+            "暗域_情报2_战斗内"
         ]
     },
     "暗域_情报2_确认放弃": {
@@ -2141,9 +2083,7 @@
         "post_delay": 2000,
         "timeout": 6000,
         "next": [
-            "暗域_主界面",
-            "[JumpBack]关闭界面",
-            "主菜单"
+            "暗域_情报2_已返回主界面"
         ]
     },
     "暗域_情报3_点卡片": {
@@ -2177,8 +2117,7 @@
         "post_wait_freezes": 800,
         "timeout": 6000,
         "next": [
-            "暗域_情报3_详情",
-            "暗域_主界面"
+            "暗域_情报3_详情"
         ]
     },
     "暗域_情报3_详情": {
@@ -2206,8 +2145,7 @@
         "max_hit": 3,
         "timeout": 8000,
         "next": [
-            "暗域_情报3_选择增益",
-            "暗域_主界面"
+            "暗域_情报3_选择增益"
         ]
     },
     "暗域_情报3_选择增益": {
@@ -2591,45 +2529,13 @@
         "focus": {
             "Node.Action.Succeeded": "点作战开始"
         },
-        "max_hit": 4,
+        "max_hit": 3,
         "post_delay": 2500,
         "timeout": 8000,
         "next": [
-            "暗域_情报3_循环"
-        ]
-    },
-    "暗域_情报3_循环": {
-        "recognition": {
-            "type": "DirectHit",
-            "param": {
-                "roi": [
-                    0,
-                    0,
-                    1280,
-                    720
-                ]
-            }
-        },
-        "action": {
-            "type": "DoNothing"
-        },
-        "focus": {
-            "Node.Recognition.Succeeded": "情报3战斗循环"
-        },
-        "rate_limit": 800,
-        "max_hit": 60,
-        "timeout": 90000,
-        "next": [
-            "暗域_情报3_开战确认",
-            "暗域_情报3_菜单重开",
-            "暗域_情报3_菜单放弃",
             "暗域_情报3_战斗内",
-            "暗域_情报3_作战开始",
-            "暗域_情报3_已回详情"
-        ],
-        "on_error": [
-            "暗域_主界面",
-            "主菜单"
+            "暗域_情报3_开战确认",
+            "暗域_情报3_作战开始"
         ]
     },
     "暗域_情报3_开战确认": {
@@ -2664,11 +2570,13 @@
         "focus": {
             "Node.Action.Succeeded": "关掉开战提示（等级过低＋烙印不完整），确定开战"
         },
-        "max_hit": 12,
+        "max_hit": 3,
         "post_delay": 2500,
         "timeout": 6000,
         "next": [
-            "暗域_情报3_循环"
+            "暗域_情报3_战斗内",
+            "暗域_情报3_开战确认",
+            "暗域_情报3_作战开始"
         ]
     },
     "暗域_情报3_菜单重开": {
@@ -2699,14 +2607,14 @@
             }
         },
         "focus": {
-            "Node.Action.Succeeded": "重新开始"
+            "Node.Action.Succeeded": "情报3：第 1/3 次重开"
         },
-        "max_hit": 3,
+        "max_hit": 1,
         "post_delay": 4000,
         "post_wait_freezes": 800,
         "timeout": 6000,
         "next": [
-            "暗域_情报3_循环"
+            "暗域_情报3_作战开始_2"
         ]
     },
     "暗域_情报3_菜单放弃": {
@@ -2737,7 +2645,7 @@
             }
         },
         "focus": {
-            "Node.Action.Succeeded": "点放弃行动"
+            "Node.Action.Succeeded": "情报3：第 4 次进战，放弃行动"
         },
         "max_hit": 1,
         "post_delay": 1500,
@@ -2774,13 +2682,14 @@
             }
         },
         "focus": {
-            "Node.Action.Succeeded": "战斗中打开暂停菜单"
+            "Node.Recognition.Succeeded": "情报3：确认第 1/4 次进入战斗"
         },
-        "max_hit": 12,
+        "max_hit": 3,
         "post_delay": 2000,
         "timeout": 8000,
         "next": [
-            "暗域_情报3_循环"
+            "暗域_情报3_菜单重开",
+            "暗域_情报3_战斗内"
         ]
     },
     "暗域_情报3_确认放弃": {
@@ -2927,9 +2836,7 @@
         "post_delay": 2000,
         "timeout": 6000,
         "next": [
-            "暗域_主界面",
-            "[JumpBack]关闭界面",
-            "主菜单"
+            "暗域_情报3_已返回主界面"
         ]
     },
     "暗域_情报1_点空白": {
@@ -3552,5 +3459,332 @@
             "暗域_破碎防线入口",
             "[JumpBack]主菜单"
         ]
+    },
+    "暗域_情报1_作战开始_2": {
+        "recognition": {"type": "OCR", "param": {"expected": ["作战开始", "作戰開始"], "roi": [980, 625, 210, 60]}},
+        "action": {"type": "Click", "param": {"target": [1087, 653, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "点作战开始"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 8000,
+        "next": ["暗域_情报1_战斗内_2", "暗域_情报1_开战确认_2", "暗域_情报1_作战开始_2"]
+    },
+    "暗域_情报1_开战确认_2": {
+        "recognition": {"type": "OCR", "param": {"expected": ["米诺斯管理系统", "米諾斯管理系統", "内部网络已接入", "內部網絡已接入"], "roi": [280, 165, 800, 90]}},
+        "action": {"type": "Click", "param": {"target": [783, 497, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "关掉开战提示（等级过低＋烙印不完整），确定开战"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 6000,
+        "next": ["暗域_情报1_战斗内_2", "暗域_情报1_开战确认_2", "暗域_情报1_作战开始_2"]
+    },
+    "暗域_情报1_战斗内_2": {
+        "recognition": {"type": "OCR", "param": {"expected": ["战斗统计", "戰鬥統計"], "roi": [1115, 78, 160, 85]}},
+        "action": {"type": "Click", "param": {"target": [40, 38, 1, 1]}},
+        "focus": {"Node.Recognition.Succeeded": "情报1：确认第 2/4 次进入战斗"},
+        "max_hit": 3,
+        "post_delay": 2000,
+        "timeout": 8000,
+        "next": ["暗域_情报1_菜单重开_2", "暗域_情报1_战斗内_2"]
+    },
+    "暗域_情报1_菜单重开_2": {
+        "recognition": {"type": "OCR", "param": {"expected": ["重新开始", "重新開始"], "roi": [545, 540, 200, 70]}},
+        "action": {"type": "Click", "param": {"target": [640, 573, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "情报1：第 2/3 次重开"},
+        "max_hit": 1,
+        "post_delay": 4000,
+        "post_wait_freezes": 800,
+        "timeout": 6000,
+        "next": ["暗域_情报1_作战开始_3"]
+    },
+    "暗域_情报1_作战开始_3": {
+        "recognition": {"type": "OCR", "param": {"expected": ["作战开始", "作戰開始"], "roi": [980, 625, 210, 60]}},
+        "action": {"type": "Click", "param": {"target": [1087, 653, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "点作战开始"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 8000,
+        "next": ["暗域_情报1_战斗内_3", "暗域_情报1_开战确认_3", "暗域_情报1_作战开始_3"]
+    },
+    "暗域_情报1_开战确认_3": {
+        "recognition": {"type": "OCR", "param": {"expected": ["米诺斯管理系统", "米諾斯管理系統", "内部网络已接入", "內部網絡已接入"], "roi": [280, 165, 800, 90]}},
+        "action": {"type": "Click", "param": {"target": [783, 497, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "关掉开战提示（等级过低＋烙印不完整），确定开战"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 6000,
+        "next": ["暗域_情报1_战斗内_3", "暗域_情报1_开战确认_3", "暗域_情报1_作战开始_3"]
+    },
+    "暗域_情报1_战斗内_3": {
+        "recognition": {"type": "OCR", "param": {"expected": ["战斗统计", "戰鬥統計"], "roi": [1115, 78, 160, 85]}},
+        "action": {"type": "Click", "param": {"target": [40, 38, 1, 1]}},
+        "focus": {"Node.Recognition.Succeeded": "情报1：确认第 3/4 次进入战斗"},
+        "max_hit": 3,
+        "post_delay": 2000,
+        "timeout": 8000,
+        "next": ["暗域_情报1_菜单重开_3", "暗域_情报1_战斗内_3"]
+    },
+    "暗域_情报1_菜单重开_3": {
+        "recognition": {"type": "OCR", "param": {"expected": ["重新开始", "重新開始"], "roi": [545, 540, 200, 70]}},
+        "action": {"type": "Click", "param": {"target": [640, 573, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "情报1：第 3/3 次重开"},
+        "max_hit": 1,
+        "post_delay": 4000,
+        "post_wait_freezes": 800,
+        "timeout": 6000,
+        "next": ["暗域_情报1_作战开始_4"]
+    },
+    "暗域_情报1_作战开始_4": {
+        "recognition": {"type": "OCR", "param": {"expected": ["作战开始", "作戰開始"], "roi": [980, 625, 210, 60]}},
+        "action": {"type": "Click", "param": {"target": [1087, 653, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "点作战开始"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 8000,
+        "next": ["暗域_情报1_战斗内_4", "暗域_情报1_开战确认_4", "暗域_情报1_作战开始_4"]
+    },
+    "暗域_情报1_开战确认_4": {
+        "recognition": {"type": "OCR", "param": {"expected": ["米诺斯管理系统", "米諾斯管理系統", "内部网络已接入", "內部網絡已接入"], "roi": [280, 165, 800, 90]}},
+        "action": {"type": "Click", "param": {"target": [783, 497, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "关掉开战提示（等级过低＋烙印不完整），确定开战"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 6000,
+        "next": ["暗域_情报1_战斗内_4", "暗域_情报1_开战确认_4", "暗域_情报1_作战开始_4"]
+    },
+    "暗域_情报1_战斗内_4": {
+        "recognition": {"type": "OCR", "param": {"expected": ["战斗统计", "戰鬥統計"], "roi": [1115, 78, 160, 85]}},
+        "action": {"type": "Click", "param": {"target": [40, 38, 1, 1]}},
+        "focus": {"Node.Recognition.Succeeded": "情报1：确认第 4/4 次进入战斗"},
+        "max_hit": 3,
+        "post_delay": 2000,
+        "timeout": 8000,
+        "next": ["暗域_情报1_菜单放弃", "暗域_情报1_战斗内_4"]
+    },
+    "暗域_情报1_已返回主界面": {
+        "recognition": {"type": "OCR", "param": {"expected": ["第\\s*\\d+\\s*期", "第[0-9]+期"], "roi": [180, 55, 420, 85]}},
+        "action": {"type": "DoNothing"},
+        "focus": {"Node.Recognition.Succeeded": "情报1已确认放弃并返回"},
+        "max_hit": 1,
+        "timeout": 20000,
+        "next": ["暗域_情报2_点卡片"]
+    },
+    "暗域_情报2_作战开始_2": {
+        "recognition": {"type": "OCR", "param": {"expected": ["作战开始", "作戰開始"], "roi": [980, 625, 210, 60]}},
+        "action": {"type": "Click", "param": {"target": [1087, 653, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "点作战开始"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 8000,
+        "next": ["暗域_情报2_战斗内_2", "暗域_情报2_开战确认_2", "暗域_情报2_作战开始_2"]
+    },
+    "暗域_情报2_开战确认_2": {
+        "recognition": {"type": "OCR", "param": {"expected": ["米诺斯管理系统", "米諾斯管理系統", "内部网络已接入", "內部網絡已接入"], "roi": [280, 165, 800, 90]}},
+        "action": {"type": "Click", "param": {"target": [783, 497, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "关掉开战提示（等级过低＋烙印不完整），确定开战"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 6000,
+        "next": ["暗域_情报2_战斗内_2", "暗域_情报2_开战确认_2", "暗域_情报2_作战开始_2"]
+    },
+    "暗域_情报2_战斗内_2": {
+        "recognition": {"type": "OCR", "param": {"expected": ["战斗统计", "戰鬥統計"], "roi": [1115, 78, 160, 85]}},
+        "action": {"type": "Click", "param": {"target": [40, 38, 1, 1]}},
+        "focus": {"Node.Recognition.Succeeded": "情报2：确认第 2/4 次进入战斗"},
+        "max_hit": 3,
+        "post_delay": 2000,
+        "timeout": 8000,
+        "next": ["暗域_情报2_菜单重开_2", "暗域_情报2_战斗内_2"]
+    },
+    "暗域_情报2_菜单重开_2": {
+        "recognition": {"type": "OCR", "param": {"expected": ["重新开始", "重新開始"], "roi": [545, 540, 200, 70]}},
+        "action": {"type": "Click", "param": {"target": [640, 573, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "情报2：第 2/3 次重开"},
+        "max_hit": 1,
+        "post_delay": 4000,
+        "post_wait_freezes": 800,
+        "timeout": 6000,
+        "next": ["暗域_情报2_作战开始_3"]
+    },
+    "暗域_情报2_作战开始_3": {
+        "recognition": {"type": "OCR", "param": {"expected": ["作战开始", "作戰開始"], "roi": [980, 625, 210, 60]}},
+        "action": {"type": "Click", "param": {"target": [1087, 653, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "点作战开始"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 8000,
+        "next": ["暗域_情报2_战斗内_3", "暗域_情报2_开战确认_3", "暗域_情报2_作战开始_3"]
+    },
+    "暗域_情报2_开战确认_3": {
+        "recognition": {"type": "OCR", "param": {"expected": ["米诺斯管理系统", "米諾斯管理系統", "内部网络已接入", "內部網絡已接入"], "roi": [280, 165, 800, 90]}},
+        "action": {"type": "Click", "param": {"target": [783, 497, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "关掉开战提示（等级过低＋烙印不完整），确定开战"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 6000,
+        "next": ["暗域_情报2_战斗内_3", "暗域_情报2_开战确认_3", "暗域_情报2_作战开始_3"]
+    },
+    "暗域_情报2_战斗内_3": {
+        "recognition": {"type": "OCR", "param": {"expected": ["战斗统计", "戰鬥統計"], "roi": [1115, 78, 160, 85]}},
+        "action": {"type": "Click", "param": {"target": [40, 38, 1, 1]}},
+        "focus": {"Node.Recognition.Succeeded": "情报2：确认第 3/4 次进入战斗"},
+        "max_hit": 3,
+        "post_delay": 2000,
+        "timeout": 8000,
+        "next": ["暗域_情报2_菜单重开_3", "暗域_情报2_战斗内_3"]
+    },
+    "暗域_情报2_菜单重开_3": {
+        "recognition": {"type": "OCR", "param": {"expected": ["重新开始", "重新開始"], "roi": [545, 540, 200, 70]}},
+        "action": {"type": "Click", "param": {"target": [640, 573, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "情报2：第 3/3 次重开"},
+        "max_hit": 1,
+        "post_delay": 4000,
+        "post_wait_freezes": 800,
+        "timeout": 6000,
+        "next": ["暗域_情报2_作战开始_4"]
+    },
+    "暗域_情报2_作战开始_4": {
+        "recognition": {"type": "OCR", "param": {"expected": ["作战开始", "作戰開始"], "roi": [980, 625, 210, 60]}},
+        "action": {"type": "Click", "param": {"target": [1087, 653, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "点作战开始"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 8000,
+        "next": ["暗域_情报2_战斗内_4", "暗域_情报2_开战确认_4", "暗域_情报2_作战开始_4"]
+    },
+    "暗域_情报2_开战确认_4": {
+        "recognition": {"type": "OCR", "param": {"expected": ["米诺斯管理系统", "米諾斯管理系統", "内部网络已接入", "內部網絡已接入"], "roi": [280, 165, 800, 90]}},
+        "action": {"type": "Click", "param": {"target": [783, 497, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "关掉开战提示（等级过低＋烙印不完整），确定开战"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 6000,
+        "next": ["暗域_情报2_战斗内_4", "暗域_情报2_开战确认_4", "暗域_情报2_作战开始_4"]
+    },
+    "暗域_情报2_战斗内_4": {
+        "recognition": {"type": "OCR", "param": {"expected": ["战斗统计", "戰鬥統計"], "roi": [1115, 78, 160, 85]}},
+        "action": {"type": "Click", "param": {"target": [40, 38, 1, 1]}},
+        "focus": {"Node.Recognition.Succeeded": "情报2：确认第 4/4 次进入战斗"},
+        "max_hit": 3,
+        "post_delay": 2000,
+        "timeout": 8000,
+        "next": ["暗域_情报2_菜单放弃", "暗域_情报2_战斗内_4"]
+    },
+    "暗域_情报2_已返回主界面": {
+        "recognition": {"type": "OCR", "param": {"expected": ["第\\s*\\d+\\s*期", "第[0-9]+期"], "roi": [180, 55, 420, 85]}},
+        "action": {"type": "DoNothing"},
+        "focus": {"Node.Recognition.Succeeded": "情报2已确认放弃并返回"},
+        "max_hit": 1,
+        "timeout": 20000,
+        "next": ["暗域_情报3_点卡片"]
+    },
+    "暗域_情报3_作战开始_2": {
+        "recognition": {"type": "OCR", "param": {"expected": ["作战开始", "作戰開始"], "roi": [980, 625, 210, 60]}},
+        "action": {"type": "Click", "param": {"target": [1087, 653, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "点作战开始"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 8000,
+        "next": ["暗域_情报3_战斗内_2", "暗域_情报3_开战确认_2", "暗域_情报3_作战开始_2"]
+    },
+    "暗域_情报3_开战确认_2": {
+        "recognition": {"type": "OCR", "param": {"expected": ["米诺斯管理系统", "米諾斯管理系統", "内部网络已接入", "內部網絡已接入"], "roi": [280, 165, 800, 90]}},
+        "action": {"type": "Click", "param": {"target": [783, 497, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "关掉开战提示（等级过低＋烙印不完整），确定开战"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 6000,
+        "next": ["暗域_情报3_战斗内_2", "暗域_情报3_开战确认_2", "暗域_情报3_作战开始_2"]
+    },
+    "暗域_情报3_战斗内_2": {
+        "recognition": {"type": "OCR", "param": {"expected": ["战斗统计", "戰鬥統計"], "roi": [1115, 78, 160, 85]}},
+        "action": {"type": "Click", "param": {"target": [40, 38, 1, 1]}},
+        "focus": {"Node.Recognition.Succeeded": "情报3：确认第 2/4 次进入战斗"},
+        "max_hit": 3,
+        "post_delay": 2000,
+        "timeout": 8000,
+        "next": ["暗域_情报3_菜单重开_2", "暗域_情报3_战斗内_2"]
+    },
+    "暗域_情报3_菜单重开_2": {
+        "recognition": {"type": "OCR", "param": {"expected": ["重新开始", "重新開始"], "roi": [545, 540, 200, 70]}},
+        "action": {"type": "Click", "param": {"target": [640, 573, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "情报3：第 2/3 次重开"},
+        "max_hit": 1,
+        "post_delay": 4000,
+        "post_wait_freezes": 800,
+        "timeout": 6000,
+        "next": ["暗域_情报3_作战开始_3"]
+    },
+    "暗域_情报3_作战开始_3": {
+        "recognition": {"type": "OCR", "param": {"expected": ["作战开始", "作戰開始"], "roi": [980, 625, 210, 60]}},
+        "action": {"type": "Click", "param": {"target": [1087, 653, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "点作战开始"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 8000,
+        "next": ["暗域_情报3_战斗内_3", "暗域_情报3_开战确认_3", "暗域_情报3_作战开始_3"]
+    },
+    "暗域_情报3_开战确认_3": {
+        "recognition": {"type": "OCR", "param": {"expected": ["米诺斯管理系统", "米諾斯管理系統", "内部网络已接入", "內部網絡已接入"], "roi": [280, 165, 800, 90]}},
+        "action": {"type": "Click", "param": {"target": [783, 497, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "关掉开战提示（等级过低＋烙印不完整），确定开战"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 6000,
+        "next": ["暗域_情报3_战斗内_3", "暗域_情报3_开战确认_3", "暗域_情报3_作战开始_3"]
+    },
+    "暗域_情报3_战斗内_3": {
+        "recognition": {"type": "OCR", "param": {"expected": ["战斗统计", "戰鬥統計"], "roi": [1115, 78, 160, 85]}},
+        "action": {"type": "Click", "param": {"target": [40, 38, 1, 1]}},
+        "focus": {"Node.Recognition.Succeeded": "情报3：确认第 3/4 次进入战斗"},
+        "max_hit": 3,
+        "post_delay": 2000,
+        "timeout": 8000,
+        "next": ["暗域_情报3_菜单重开_3", "暗域_情报3_战斗内_3"]
+    },
+    "暗域_情报3_菜单重开_3": {
+        "recognition": {"type": "OCR", "param": {"expected": ["重新开始", "重新開始"], "roi": [545, 540, 200, 70]}},
+        "action": {"type": "Click", "param": {"target": [640, 573, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "情报3：第 3/3 次重开"},
+        "max_hit": 1,
+        "post_delay": 4000,
+        "post_wait_freezes": 800,
+        "timeout": 6000,
+        "next": ["暗域_情报3_作战开始_4"]
+    },
+    "暗域_情报3_作战开始_4": {
+        "recognition": {"type": "OCR", "param": {"expected": ["作战开始", "作戰開始"], "roi": [980, 625, 210, 60]}},
+        "action": {"type": "Click", "param": {"target": [1087, 653, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "点作战开始"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 8000,
+        "next": ["暗域_情报3_战斗内_4", "暗域_情报3_开战确认_4", "暗域_情报3_作战开始_4"]
+    },
+    "暗域_情报3_开战确认_4": {
+        "recognition": {"type": "OCR", "param": {"expected": ["米诺斯管理系统", "米諾斯管理系統", "内部网络已接入", "內部網絡已接入"], "roi": [280, 165, 800, 90]}},
+        "action": {"type": "Click", "param": {"target": [783, 497, 1, 1]}},
+        "focus": {"Node.Action.Succeeded": "关掉开战提示（等级过低＋烙印不完整），确定开战"},
+        "max_hit": 3,
+        "post_delay": 2500,
+        "timeout": 6000,
+        "next": ["暗域_情报3_战斗内_4", "暗域_情报3_开战确认_4", "暗域_情报3_作战开始_4"]
+    },
+    "暗域_情报3_战斗内_4": {
+        "recognition": {"type": "OCR", "param": {"expected": ["战斗统计", "戰鬥統計"], "roi": [1115, 78, 160, 85]}},
+        "action": {"type": "Click", "param": {"target": [40, 38, 1, 1]}},
+        "focus": {"Node.Recognition.Succeeded": "情报3：确认第 4/4 次进入战斗"},
+        "max_hit": 3,
+        "post_delay": 2000,
+        "timeout": 8000,
+        "next": ["暗域_情报3_菜单放弃", "暗域_情报3_战斗内_4"]
+    },
+    "暗域_情报3_已返回主界面": {
+        "recognition": {"type": "OCR", "param": {"expected": ["第\\s*\\d+\\s*期", "第[0-9]+期"], "roi": [180, 55, 420, 85]}},
+        "action": {"type": "DoNothing"},
+        "focus": {"Node.Recognition.Succeeded": "情报3已确认放弃并返回"},
+        "max_hit": 1,
+        "timeout": 20000,
+        "next": ["暗域_收工"]
     }
 }

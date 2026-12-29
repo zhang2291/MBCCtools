@@ -125,16 +125,45 @@ class UpstreamOptInTasksTest(unittest.TestCase):
             with patch.object(ANYU, "_now", return_value=sunday.astimezone(ANYU.SERVER_ZONE)):
                 self.assertFalse(ANYU.MondayGate().run(None, a))
 
+    def test_dark_realm_uses_distinct_confirmed_entries_and_bounded_retries(self):
+        nodes = document("resource/base/pipeline/暗域自动重开.json")
+        for number, prefix in enumerate(ANYU.PREFIXES, 1):
+            for round_no in range(1, 5):
+                suffix = "" if round_no == 1 else f"_{round_no}"
+                start, confirm, battle = [prefix + step + suffix for step in
+                                          ("作战开始", "开战确认", "战斗内")]
+                self.assertEqual([battle, confirm, start], nodes[start]["next"])
+                self.assertEqual(3, nodes[start]["max_hit"])
+                self.assertEqual("OCR", nodes[battle]["recognition"]["type"])
+                menu = prefix + ("菜单重开" + suffix if round_no < 4 else "菜单放弃")
+                self.assertEqual([menu, battle], nodes[battle]["next"])
+                self.assertNotIn("on_error", nodes[battle])
+                self.assertEqual(1, nodes[menu]["max_hit"])
+                next_stage = (prefix + f"作战开始_{round_no + 1}" if round_no < 4
+                              else prefix + "确认放弃")
+                self.assertEqual([next_stage], nodes[menu]["next"])
+            self.assertEqual([prefix + "已返回主界面"], nodes[prefix + "返回主界面"]["next"])
+            next_card = f"暗域_情报{number + 1}_点卡片" if number < 3 else "暗域_收工"
+            self.assertEqual([next_card], nodes[prefix + "已返回主界面"]["next"])
+        self.assertEqual(["暗域_每周门闩"], nodes["暗域_主界面"]["next"])
+        mode = document("interface.json")["option"]["运行门闩"]
+        self.assertEqual("仅周一，每周一次", mode["default_case"])
+        force = next(x["pipeline_override"] for x in mode["cases"] if x["name"].startswith("强制重跑"))
+        self.assertEqual("DoNothing", force["暗域_周一门闩"]["action"]["type"])
+        for name in ("暗域_入口门闩", "暗域_每周门闩"):
+            self.assertIs(force[name]["action"]["param"]["custom_action_param"]["force"], True)
+
     def test_partial_runs_never_consume_weekly_slot(self):
-        actions = [prefix + "菜单重开" for prefix in ANYU.PREFIXES for _ in range(3)]
-        actions.extend(prefix + "确认放弃" for prefix in ANYU.PREFIXES)
-        nodes = [SimpleNamespace(name=name, node_id=i, action=SimpleNamespace(success=True))
+        actions = [prefix + step for prefix in ANYU.PREFIXES for step in
+                   ("菜单重开", "菜单重开_2", "菜单重开_3", "确认放弃", "已回详情", "已返回主界面")]
+        nodes = [SimpleNamespace(name=name, node_id=i, completed=True, action=SimpleNamespace(success=True))
                  for i, name in enumerate(actions)]
         with TemporaryDirectory() as d, patch.dict("os.environ", {"MBCC_DATA_DIR": d, "MFA_INSTANCE_ID": "test"}):
             target = ANYU.state_path()
-            self.assertTrue(ANYU.MarkRun().run(None, SimpleNamespace(task_detail=SimpleNamespace(nodes=nodes[:-1]))))
+            self.assertFalse(ANYU.MarkRun().run(None, SimpleNamespace(task_detail=SimpleNamespace(nodes=nodes[:-1]))))
             self.assertFalse(target.exists())
             self.assertFalse(ANYU.confirmed_full_run(nodes[:1] * 3 + nodes[3:]))
+            self.assertFalse(ANYU.confirmed_full_run(nodes[1:2] + nodes[:1] + nodes[2:]))
             self.assertTrue(ANYU.MarkRun().run(None, SimpleNamespace(task_detail=SimpleNamespace(nodes=nodes))))
             self.assertEqual(ANYU.week_key(ANYU._now()), ANYU.read_week(target))
             target.write_text("{broken", encoding="utf-8")

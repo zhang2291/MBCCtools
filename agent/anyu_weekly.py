@@ -3,7 +3,6 @@
 The three action names are compatible with the nodes ported from quietlysnow/MBCCtools
 at 05aad8a (MIT). No game input is performed by this module.
 """
-from collections import Counter
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -59,17 +58,22 @@ def write_week(path, now):
 
 
 def confirmed_full_run(nodes):
-    counts = Counter()
+    expected = [prefix + step for prefix in PREFIXES for step in (
+        "菜单重开", "菜单重开_2", "菜单重开_3", "确认放弃", "已回详情", "已返回主界面"
+    )]
+    required = set(expected)
+    observed = []
     seen = set()
     for node in nodes:
         nid = getattr(node, "node_id", None)
         action = getattr(node, "action", None)
-        if nid is None or nid in seen or not getattr(action, "success", False):
+        name = getattr(node, "name", "")
+        if (nid is None or nid in seen or not getattr(node, "completed", False)
+                or not getattr(action, "success", False) or name not in required):
             continue
         seen.add(nid)
-        counts[getattr(node, "name", "")] += 1
-    return all(counts[prefix + "菜单重开"] >= 3 and counts[prefix + "确认放弃"] >= 1
-               for prefix in PREFIXES)
+        observed.append(name)
+    return observed == expected
 
 
 def log(message):
@@ -110,8 +114,8 @@ class MarkRun(CustomAction):
         # Do not mark a partial/aborted run completed just because it returned to the main screen.
         try:
             if not confirmed_full_run(argv.task_detail.nodes):
-                log("没有确认全部三组的重开和放弃动作；未写周记录")
-                return True
+                log("未确认三张情报完整结束；未写周记录")
+                return False
             write_week(state_path(), _now())
             log("已记录本周完整重开")
         except (OSError, ValueError, RuntimeError, AttributeError, TypeError) as exc:

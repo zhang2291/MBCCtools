@@ -1,17 +1,16 @@
 {
     "助手模式入口点击": {
-        "max_hit": 5,
+        "max_hit": 36,
         "recognition": {
-            "type": "OCR",
+            "type": "Custom",
             "param": {
+                "custom_recognition": "NightingaleClosedPanel",
+                "custom_recognition_param": {},
                 "roi": [
-                    1095,
-                    652,
-                    148,
-                    51
-                ],
-                "expected": [
-                    "助手模式"
+                    0,
+                    0,
+                    1280,
+                    720
                 ]
             }
         },
@@ -24,7 +23,6 @@
     "夜莺助手快捷任务跳转": {
         "timeout": 5000,
         "next": [
-            "[JumpBack]助手模式入口点击",
             "[JumpBack]识别体力领取",
             "[JumpBack]识别监管系统",
             "[JumpBack]识别监管事件",
@@ -36,6 +34,7 @@
             "[JumpBack]识别浊暗之阱",
             "[JumpBack]识别友情点",
             "[JumpBack]识别免费礼包",
+            "[JumpBack]助手模式入口点击",
             "[JumpBack]夜莺助手向下翻页"
         ],
         "on_error": [
@@ -97,7 +96,7 @@
         ]
     },
     "识别体力领取": {
-        "max_hit": 2,
+        "max_hit": 3,
         "recognition": {
             "type": "OCR",
             "param": {
@@ -121,11 +120,11 @@
         },
         "post_delay": 700,
         "next": [
-            "关闭界面"
+            "夜莺助手_执行_识别体力领取"
         ]
     },
     "识别免费礼包": {
-        "max_hit": 2,
+        "max_hit": 3,
         "recognition": {
             "type": "OCR",
             "param": {
@@ -149,11 +148,11 @@
         },
         "post_delay": 1200,
         "next": [
-            "每日体力"
+            "夜莺助手_执行_识别免费礼包"
         ]
     },
     "识别友情点": {
-        "max_hit": 2,
+        "max_hit": 3,
         "recognition": {
             "type": "OCR",
             "param": {
@@ -177,11 +176,11 @@
         },
         "post_delay": 1200,
         "next": [
-            "领取友情点"
+            "夜莺助手_执行_识别友情点"
         ]
     },
     "识别新邮件": {
-        "max_hit": 1,
+        "max_hit": 3,
         "recognition": {
             "type": "OCR",
             "param": {
@@ -205,11 +204,11 @@
         },
         "post_delay": 1200,
         "next": [
-            "领取邮件"
+            "夜莺助手_执行_识别新邮件"
         ]
     },
     "识别派遣": {
-        "max_hit": 2,
+        "max_hit": 3,
         "recognition": {
             "type": "OCR",
             "param": {
@@ -233,11 +232,11 @@
         },
         "post_delay": 1200,
         "next": [
-            "派遣区域选择"
+            "夜莺助手_执行_识别派遣"
         ]
     },
     "识别浊暗之阱": {
-        "max_hit": 2,
+        "max_hit": 3,
         "recognition": {
             "type": "OCR",
             "param": {
@@ -261,11 +260,11 @@
         },
         "post_delay": 1200,
         "next": [
-            "浊暗之阱扫荡"
+            "夜莺助手_执行_识别浊暗之阱"
         ]
     },
     "识别监管事件": {
-        "max_hit": 2,
+        "max_hit": 3,
         "recognition": {
             "type": "OCR",
             "param": {
@@ -289,11 +288,11 @@
         },
         "post_delay": 1200,
         "next": [
-            "开始按钮"
+            "夜莺助手_执行_识别监管事件"
         ]
     },
     "识别监管系统": {
-        "max_hit": 2,
+        "max_hit": 3,
         "recognition": {
             "type": "OCR",
             "param": {
@@ -317,11 +316,11 @@
         },
         "post_delay": 700,
         "next": [
-            "关闭界面"
+            "夜莺助手_执行_识别监管系统"
         ]
     },
     "识别秘盟捐赠": {
-        "max_hit": 2,
+        "max_hit": 3,
         "recognition": {
             "type": "OCR",
             "param": {
@@ -345,11 +344,11 @@
         },
         "post_delay": 1200,
         "next": [
-            "秘盟流程开始"
+            "夜莺助手_执行_识别秘盟捐赠"
         ]
     },
     "识别灰烬之潮": {
-        "max_hit": 1,
+        "max_hit": 3,
         "recognition": {
             "type": "OCR",
             "param": {
@@ -373,11 +372,11 @@
         },
         "post_delay": 1500,
         "next": [
-            "灰烬之潮流程开始"
+            "夜莺助手_执行_识别灰烬之潮"
         ]
     },
     "识别记忆风暴": {
-        "max_hit": 2,
+        "max_hit": 3,
         "recognition": {
             "type": "OCR",
             "param": {
@@ -401,7 +400,7 @@
         },
         "post_delay": 1200,
         "next": [
-            "记忆风暴优先选择"
+            "夜莺助手_执行_识别记忆风暴"
         ]
     },
     "夜莺助手向下翻页": {
@@ -441,5 +440,297 @@
             }
         },
         "post_delay": 700
+    },
+    "夜莺助手_执行_识别体力领取": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "NightingaleRunRow",
+                "custom_action_param": {
+                    "row": "识别体力领取",
+                    "entry": "关闭界面"
+                }
+            }
+        }
+    },
+    "夜莺助手_执行_识别免费礼包": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "NightingaleRunRow",
+                "custom_action_param": {
+                    "row": "识别免费礼包",
+                    "entry": "每日体力"
+                }
+            }
+        }
+    },
+    "夜莺助手_执行_识别友情点": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "NightingaleRunRow",
+                "custom_action_param": {
+                    "row": "识别友情点",
+                    "entry": "领取友情点"
+                }
+            }
+        }
+    },
+    "夜莺助手_执行_识别新邮件": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "NightingaleRunRow",
+                "custom_action_param": {
+                    "row": "识别新邮件",
+                    "entry": "领取邮件"
+                }
+            }
+        }
+    },
+    "夜莺助手_执行_识别派遣": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "NightingaleRunRow",
+                "custom_action_param": {
+                    "row": "识别派遣",
+                    "entry": "派遣区域选择"
+                }
+            }
+        }
+    },
+    "夜莺助手_执行_识别浊暗之阱": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "NightingaleRunRow",
+                "custom_action_param": {
+                    "row": "识别浊暗之阱",
+                    "entry": "浊暗之阱扫荡"
+                }
+            }
+        }
+    },
+    "夜莺助手_执行_识别监管事件": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "NightingaleRunRow",
+                "custom_action_param": {
+                    "row": "识别监管事件",
+                    "entry": "开始按钮"
+                }
+            }
+        }
+    },
+    "夜莺助手_执行_识别监管系统": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "NightingaleRunRow",
+                "custom_action_param": {
+                    "row": "识别监管系统",
+                    "entry": "关闭界面"
+                }
+            }
+        }
+    },
+    "夜莺助手_执行_识别秘盟捐赠": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "NightingaleRunRow",
+                "custom_action_param": {
+                    "row": "识别秘盟捐赠",
+                    "entry": "秘盟流程开始"
+                }
+            }
+        }
+    },
+    "夜莺助手_执行_识别灰烬之潮": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "NightingaleRunRow",
+                "custom_action_param": {
+                    "row": "识别灰烬之潮",
+                    "entry": "灰烬之潮流程开始"
+                }
+            }
+        }
+    },
+    "夜莺助手_执行_识别记忆风暴": {
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "NightingaleRunRow",
+                "custom_action_param": {
+                    "row": "识别记忆风暴",
+                    "entry": "记忆风暴优先选择"
+                }
+            }
+        }
+    },
+    "夜莺助手_子任务入口": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "timeout": 8000,
+        "next": []
+    },
+    "夜莺助手_恢复首页": {
+        "action": {
+            "type": "DoNothing"
+        },
+        "timeout": 4000,
+        "next": [
+            "夜莺助手_首页已确认",
+            "[JumpBack]夜莺助手_关闭奖励",
+            "[JumpBack]夜莺助手_点击主菜单",
+            "[JumpBack]夜莺助手_点击返回"
+        ]
+    },
+    "夜莺助手_首页已确认": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    80,
+                    350,
+                    80,
+                    50
+                ],
+                "expected": [
+                    "公告"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        }
+    },
+    "夜莺助手_关闭奖励": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "template": "获取物资.png"
+            }
+        },
+        "action": {
+            "type": "Click",
+            "param": {
+                "target": [
+                    560,
+                    492,
+                    106,
+                    54
+                ]
+            }
+        },
+        "max_hit": 2,
+        "post_delay": 800
+    },
+    "夜莺助手_点击主菜单": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    11,
+                    6,
+                    320,
+                    79
+                ],
+                "template": "主菜单.png"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "max_hit": 3,
+        "post_delay": 800
+    },
+    "夜莺助手_点击返回": {
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    11,
+                    6,
+                    320,
+                    79
+                ],
+                "template": "返回按钮.png"
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "max_hit": 3,
+        "post_delay": 800
+    },
+    "夜莺助手_烙印背包满": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    460,
+                    280,
+                    390,
+                    92
+                ],
+                "expected": [
+                    "数量已达.{0,4}限",
+                    "请先清理背",
+                    "背包.{0,8}上限"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        },
+        "focus": {
+            "Node.Action.Succeeded": "烙印背包已满，停止本次记忆风暴"
+        }
+    },
+    "夜莺助手_入口按钮": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    1095,
+                    652,
+                    148,
+                    51
+                ],
+                "expected": [
+                    "助手模式"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        }
+    },
+    "夜莺助手_面板打开": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    1085,
+                    605,
+                    165,
+                    38
+                ],
+                "expected": [
+                    "左滑.*删除",
+                    "条目删除提示"
+                ]
+            }
+        },
+        "action": {
+            "type": "DoNothing"
+        }
     }
 }
